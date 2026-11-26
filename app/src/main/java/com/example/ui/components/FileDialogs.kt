@@ -1,0 +1,1060 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
+import com.example.R
+import com.example.model.BatchOperationResult
+import com.example.model.ConflictDecision
+import com.example.model.ConflictPromptState
+import com.example.model.ConflictResolution
+import com.example.model.ConflictType
+import com.example.model.FileDetails
+import com.example.model.FileItem
+import com.example.model.OperationProgress
+import com.example.model.OperationStatus
+import com.example.model.OperationType
+import com.example.model.PaneId
+import com.example.model.PendingTransferConfirmation
+import com.example.model.RecoveryReport
+import com.example.model.RenameValidationResult
+import com.example.model.SortField
+import com.example.model.SortOrder
+import com.example.ui.theme.BadgePptOrange
+import com.example.ui.theme.DangerRed
+import com.example.ui.theme.LocalAppColors
+import com.example.ui.theme.NotoSansArabicFontFamily
+import com.example.ui.theme.RobotoFontFamily
+import com.example.util.FileFormatters
+
+@Composable
+fun TextInputDialog(
+    title: String,
+    label: String,
+    initialValue: String = "",
+    confirmLabel: String = stringResource(R.string.action_confirm),
+    validator: ((String) -> String?)? = null,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    val appColors = LocalAppColors.current
+    var text by remember { mutableStateOf(initialValue) }
+    val errorText = remember(text) {
+        if (text.isEmpty()) null else validator?.invoke(text)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = appColors.listSurface,
+        title = {
+            Text(
+                text = title,
+                fontFamily = NotoSansArabicFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 17.sp,
+                color = appColors.textPrimary,
+            )
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text(label, fontFamily = NotoSansArabicFontFamily) },
+                    isError = errorText != null,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (errorText != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = errorText,
+                        fontFamily = NotoSansArabicFontFamily,
+                        fontSize = 12.sp,
+                        color = DangerRed,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val trimmed = text.trim()
+                    val err = validator?.invoke(trimmed)
+                    if (trimmed.isNotEmpty() && err == null) {
+                        onConfirm(trimmed)
+                        onDismiss()
+                    }
+                },
+                enabled = text.trim().isNotEmpty() && errorText == null,
+                colors = ButtonDefaults.buttonColors(containerColor = appColors.activeAccent),
+            ) {
+                Text(confirmLabel, fontFamily = NotoSansArabicFontFamily, color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel), fontFamily = NotoSansArabicFontFamily)
+            }
+        },
+    )
+}
+
+@Composable
+fun RenameItemDialog(
+    item: FileItem,
+    validator: (String) -> RenameValidationResult,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    val appColors = LocalAppColors.current
+    val initialSelection = remember(item.name, item.isDirectory) {
+        if (item.isDirectory) {
+            TextRange(0, item.name.length)
+        } else {
+            val dot = item.name.lastIndexOf('.')
+            if (dot > 0) TextRange(0, dot) else TextRange(0, item.name.length)
+        }
+    }
+    var fieldValue by remember(item.path) {
+        mutableStateOf(TextFieldValue(text = item.name, selection = initialSelection))
+    }
+    val validation = remember(fieldValue.text) { validator(fieldValue.text) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = appColors.listSurface,
+        title = {
+            Text(
+                text = stringResource(R.string.action_rename),
+                fontFamily = NotoSansArabicFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 17.sp,
+                color = appColors.textPrimary,
+            )
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = fieldValue,
+                    onValueChange = { fieldValue = it },
+                    label = { Text("الاسم الجديد", fontFamily = NotoSansArabicFontFamily) },
+                    isError = validation is RenameValidationResult.Invalid,
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("rename_input_field"),
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                when (validation) {
+                    is RenameValidationResult.Invalid -> {
+                        Text(
+                            text = validation.reason,
+                            fontFamily = NotoSansArabicFontFamily,
+                            fontSize = 12.sp,
+                            color = DangerRed,
+                        )
+                    }
+                    is RenameValidationResult.ExtensionChangedWarning -> {
+                        Text(
+                            text = stringResource(R.string.rename_ext_warning),
+                            fontFamily = NotoSansArabicFontFamily,
+                            fontSize = 12.sp,
+                            color = BadgePptOrange,
+                        )
+                    }
+                    else -> Unit
+                }
+            }
+        },
+        confirmButton = {
+            val canSubmit = validation is RenameValidationResult.Valid ||
+                validation is RenameValidationResult.ExtensionChangedWarning
+            Button(
+                onClick = {
+                    if (canSubmit) {
+                        onConfirm(fieldValue.text.trim())
+                        onDismiss()
+                    }
+                },
+                enabled = canSubmit,
+                colors = ButtonDefaults.buttonColors(containerColor = appColors.activeAccent),
+            ) {
+                Text(stringResource(R.string.action_confirm), fontFamily = NotoSansArabicFontFamily, color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel), fontFamily = NotoSansArabicFontFamily)
+            }
+        },
+    )
+}
+
+@Composable
+fun ConfirmDeleteDialog(
+    count: Int,
+    singleName: String?,
+    containsDirectory: Boolean = false,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val appColors = LocalAppColors.current
+    val message = if (count == 1 && singleName != null) {
+        "هل تريد حذف \"$singleName\" نهائياً؟"
+    } else {
+        "هل تريد حذف $count عناصر محددة نهائياً؟"
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = appColors.listSurface,
+        title = {
+            Text(
+                text = "تأكيد الحذف",
+                fontFamily = NotoSansArabicFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 17.sp,
+                color = appColors.textPrimary,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = message,
+                    fontFamily = NotoSansArabicFontFamily,
+                    fontSize = 14.sp,
+                    color = appColors.textPrimary,
+                )
+                if (containsDirectory) {
+                    Text(
+                        text = stringResource(R.string.delete_dir_warning),
+                        fontFamily = NotoSansArabicFontFamily,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = DangerRed,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(DangerRed.copy(alpha = 0.10f))
+                            .padding(10.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onConfirm()
+                    onDismiss()
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = DangerRed),
+            ) {
+                Text(stringResource(R.string.action_delete), fontFamily = NotoSansArabicFontFamily, color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel), fontFamily = NotoSansArabicFontFamily)
+            }
+        },
+    )
+}
+
+@Composable
+fun OperationProgressDialog(
+    progress: OperationProgress,
+    onCancel: () -> Unit,
+) {
+    val appColors = LocalAppColors.current
+    AlertDialog(
+        onDismissRequest = {},
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        containerColor = appColors.listSurface,
+        title = {
+            Text(
+                text = if (progress.isCancelling) {
+                    stringResource(R.string.op_cancelling)
+                } else {
+                    "جاري ${progress.operationType.labelAr}…"
+                },
+                fontFamily = NotoSansArabicFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 17.sp,
+                color = appColors.textPrimary,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (progress.currentItemName.isNotEmpty()) {
+                    Text(
+                        text = progress.currentItemName,
+                        fontFamily = RobotoFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.5.sp,
+                        color = appColors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (progress.isIndeterminate) {
+                    LinearProgressIndicator(
+                        color = appColors.activeAccent,
+                        trackColor = appColors.divider,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        progress = { progress.fraction },
+                        color = appColors.activeAccent,
+                        trackColor = appColors.divider,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "${progress.processedFiles} / ${progress.totalFiles} ملف",
+                        fontFamily = NotoSansArabicFontFamily,
+                        fontSize = 12.sp,
+                        color = appColors.textSecondary,
+                    )
+                    if (!progress.isIndeterminate) {
+                        Text(
+                            text = "${progress.percentInt}%",
+                            fontFamily = RobotoFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                            color = appColors.activeAccent,
+                        )
+                    }
+                }
+                if (progress.totalBytes > 0L) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "${FileFormatters.formatSize(progress.bytesProcessed)} / ${FileFormatters.formatSize(progress.totalBytes)}",
+                            fontFamily = RobotoFontFamily,
+                            fontSize = 11.5.sp,
+                            color = appColors.textSecondary,
+                        )
+                        val speedStr = if (progress.speedBytesPerSec > 0L) {
+                            "${FileFormatters.formatSize(progress.speedBytesPerSec)}/s"
+                        } else ""
+                        val etaStr = progress.estimatedRemainingSeconds?.let { sec ->
+                            " • ${FileFormatters.formatDuration(sec * 1000L)}"
+                        } ?: ""
+                        if (speedStr.isNotEmpty()) {
+                            Text(
+                                text = "$speedStr$etaStr",
+                                fontFamily = RobotoFontFamily,
+                                fontSize = 11.5.sp,
+                                color = appColors.textSecondary,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(
+                onClick = onCancel,
+                enabled = !progress.isCancelling,
+                modifier = Modifier.testTag("cancel_operation_button"),
+            ) {
+                Text(
+                    text = stringResource(R.string.action_cancel),
+                    fontFamily = NotoSansArabicFontFamily,
+                    color = DangerRed,
+                )
+            }
+        },
+    )
+}
+
+@Composable
+fun ConflictResolutionDialog(
+    conflict: ConflictPromptState,
+    onDecision: (ConflictDecision) -> Unit,
+) {
+    val appColors = LocalAppColors.current
+    var applyToAll by remember(conflict.sourcePath) { mutableStateOf(false) }
+
+    val titleRes = when (conflict.conflictType) {
+        ConflictType.FILE_EXISTS -> R.string.conflict_title_file
+        ConflictType.DIRECTORY_EXISTS -> R.string.conflict_title_dir
+        ConflictType.TYPE_MISMATCH -> R.string.conflict_title_type_mismatch
+    }
+
+    AlertDialog(
+        onDismissRequest = { onDecision(ConflictDecision(ConflictResolution.CANCEL)) },
+        properties = DialogProperties(dismissOnClickOutside = false),
+        containerColor = appColors.listSurface,
+        title = {
+            Text(
+                text = stringResource(titleRes),
+                fontFamily = NotoSansArabicFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 17.sp,
+                color = appColors.textPrimary,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = conflict.sourceName,
+                    fontFamily = RobotoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = appColors.activeAccent,
+                )
+                ConflictInfoBox(
+                    heading = "المصدر",
+                    sizeBytes = conflict.sourceSizeBytes,
+                    isDir = conflict.sourceIsDirectory,
+                    modifiedMillis = conflict.sourceLastModified,
+                )
+                ConflictInfoBox(
+                    heading = "الموجود في الوجهة",
+                    sizeBytes = conflict.destinationSizeBytes,
+                    isDir = conflict.destinationIsDirectory,
+                    modifiedMillis = conflict.destinationLastModified,
+                )
+                if (conflict.conflictType != ConflictType.TYPE_MISMATCH) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { applyToAll = !applyToAll }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = applyToAll,
+                            onCheckedChange = { applyToAll = it },
+                            colors = CheckboxDefaults.colors(checkedColor = appColors.activeAccent),
+                        )
+                        Text(
+                            text = stringResource(R.string.conflict_apply_all),
+                            fontFamily = NotoSansArabicFontFamily,
+                            fontSize = 13.sp,
+                            color = appColors.textPrimary,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (conflict.conflictType != ConflictType.TYPE_MISMATCH) {
+                    Button(
+                        onClick = { onDecision(ConflictDecision(ConflictResolution.REPLACE, applyToAll)) },
+                        colors = ButtonDefaults.buttonColors(containerColor = appColors.activeAccent),
+                        modifier = Modifier.fillMaxWidth().testTag("conflict_replace_button"),
+                    ) {
+                        Text(
+                            text = if (conflict.conflictType == ConflictType.DIRECTORY_EXISTS) "دمج واستبدال"
+                            else stringResource(R.string.conflict_replace),
+                            fontFamily = NotoSansArabicFontFamily,
+                            color = Color.White,
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = { onDecision(ConflictDecision(ConflictResolution.KEEP_BOTH, applyToAll)) },
+                    modifier = Modifier.fillMaxWidth().testTag("conflict_keep_both_button"),
+                ) {
+                    Text(stringResource(R.string.conflict_keep_both), fontFamily = NotoSansArabicFontFamily)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = { onDecision(ConflictDecision(ConflictResolution.SKIP, applyToAll)) },
+                        modifier = Modifier.weight(1f).testTag("conflict_skip_button"),
+                    ) {
+                        Text(stringResource(R.string.conflict_skip), fontFamily = NotoSansArabicFontFamily)
+                    }
+                    TextButton(
+                        onClick = { onDecision(ConflictDecision(ConflictResolution.CANCEL, false)) },
+                        modifier = Modifier.weight(1f).testTag("conflict_cancel_button"),
+                    ) {
+                        Text(
+                            stringResource(R.string.conflict_cancel_op),
+                            fontFamily = NotoSansArabicFontFamily,
+                            color = DangerRed,
+                        )
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun ConflictInfoBox(
+    heading: String,
+    sizeBytes: Long,
+    isDir: Boolean,
+    modifiedMillis: Long,
+) {
+    val appColors = LocalAppColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(appColors.background)
+            .padding(8.dp),
+    ) {
+        Text(
+            text = heading,
+            fontFamily = NotoSansArabicFontFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 11.5.sp,
+            color = appColors.textSecondary,
+        )
+        Text(
+            text = if (isDir) "مجلد • ${FileFormatters.formatDate(modifiedMillis)}"
+            else "${FileFormatters.formatSize(sizeBytes)} • ${FileFormatters.formatDate(modifiedMillis)}",
+            fontFamily = NotoSansArabicFontFamily,
+            fontSize = 12.5.sp,
+            color = appColors.textPrimary,
+        )
+    }
+}
+
+@Composable
+fun BatchResultDialog(
+    result: BatchOperationResult,
+    onDismiss: () -> Unit,
+) {
+    val appColors = LocalAppColors.current
+    val statusTitle = when (result.status) {
+        OperationStatus.SUCCESS -> stringResource(R.string.op_status_success)
+        OperationStatus.PARTIAL -> stringResource(R.string.op_status_partial)
+        OperationStatus.SKIPPED -> stringResource(R.string.op_status_skipped)
+        OperationStatus.CANCELLED -> stringResource(R.string.op_status_cancelled)
+        OperationStatus.FAILED -> stringResource(R.string.op_status_failed)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = appColors.listSurface,
+        title = {
+            Text(
+                text = statusTitle,
+                fontFamily = NotoSansArabicFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 17.sp,
+                color = if (result.status == OperationStatus.FAILED) DangerRed else appColors.textPrimary,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 300.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = result.summaryMessage,
+                    fontFamily = NotoSansArabicFontFamily,
+                    fontSize = 13.5.sp,
+                    color = appColors.textPrimary,
+                )
+                Text(
+                    text = "المجموع: ${result.totalRequested} • نجح: ${result.succeededPaths.size} • تخطي: ${result.skippedPaths.size} • فشل: ${result.failedItems.size} • ملغى: ${result.cancelledPaths.size}",
+                    fontFamily = NotoSansArabicFontFamily,
+                    fontSize = 12.sp,
+                    color = appColors.textSecondary,
+                )
+                if (result.partialMoveItems.isNotEmpty()) {
+                    HorizontalDivider(color = appColors.divider)
+                    Text(
+                        text = if (result.operationType == OperationType.COPY) {
+                            "عناصر غير مكتملة أو تم تخطيها:"
+                        } else {
+                            "عناصر نُسخت ولم يُحذف مصدرها:"
+                        },
+                        fontFamily = NotoSansArabicFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.5.sp,
+                        color = BadgePptOrange,
+                    )
+                    result.partialMoveItems.take(8).forEach { partial ->
+                        Text(
+                            text = "• ${partial.sourcePath}: ${partial.reason}",
+                            fontFamily = NotoSansArabicFontFamily,
+                            fontSize = 12.sp,
+                            color = appColors.textSecondary,
+                        )
+                    }
+                }
+                if (result.failedItems.isNotEmpty()) {
+                    HorizontalDivider(color = appColors.divider)
+                    Text(
+                        text = "أسباب الفشل:",
+                        fontFamily = NotoSansArabicFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.5.sp,
+                        color = DangerRed,
+                    )
+                    result.failedItems.take(8).forEach { failure ->
+                        Text(
+                            text = "• ${failure.name}: ${failure.reason}",
+                            fontFamily = NotoSansArabicFontFamily,
+                            fontSize = 12.sp,
+                            color = appColors.textSecondary,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("حسناً", fontFamily = NotoSansArabicFontFamily, color = appColors.activeAccent)
+            }
+        },
+    )
+}
+
+@Composable
+fun RecoveryReportDialog(
+    report: RecoveryReport,
+    onDismiss: () -> Unit,
+) {
+    val appColors = LocalAppColors.current
+    val hasWarnings = report.ambiguousBackupPaths.isNotEmpty() ||
+        report.corruptedJournalPaths.isNotEmpty() ||
+        report.pendingUnresolvedCount > 0 ||
+        report.errorReasons.isNotEmpty()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = appColors.listSurface,
+        title = {
+            Text(
+                text = "استرداد العمليات المتوقفة",
+                fontFamily = NotoSansArabicFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 17.sp,
+                color = if (hasWarnings) BadgePptOrange else appColors.textPrimary,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 280.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (report.restoredCount > 0) {
+                    Text(
+                        text = stringResource(R.string.recovery_restored_notice, report.restoredCount),
+                        fontFamily = NotoSansArabicFontFamily,
+                        fontSize = 13.5.sp,
+                        color = appColors.textPrimary,
+                    )
+                }
+                if (report.finalizedCount > 0) {
+                    Text(
+                        text = stringResource(R.string.recovery_completed_notice, report.finalizedCount),
+                        fontFamily = NotoSansArabicFontFamily,
+                        fontSize = 13.5.sp,
+                        color = appColors.textPrimary,
+                    )
+                }
+                if (report.ambiguousBackupPaths.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.err_recovery_ambiguous),
+                        fontFamily = NotoSansArabicFontFamily,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = BadgePptOrange,
+                    )
+                    report.ambiguousBackupPaths.take(6).forEach { backupPath ->
+                        Text(
+                            text = "• $backupPath",
+                            fontFamily = RobotoFontFamily,
+                            fontSize = 12.sp,
+                            color = appColors.textSecondary,
+                        )
+                    }
+                }
+                if (report.corruptedJournalPaths.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.err_recovery_corrupted),
+                        fontFamily = NotoSansArabicFontFamily,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = DangerRed,
+                    )
+                    report.corruptedJournalPaths.take(6).forEach { journalPath ->
+                        Text(
+                            text = "• $journalPath",
+                            fontFamily = RobotoFontFamily,
+                            fontSize = 12.sp,
+                            color = appColors.textSecondary,
+                        )
+                    }
+                }
+                if (hasWarnings) {
+                    report.errorReasons.distinct().take(4).forEach { reason ->
+                        Text(
+                            text = "• $reason",
+                            fontFamily = NotoSansArabicFontFamily,
+                            fontSize = 12.sp,
+                            color = DangerRed,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("recovery_dismiss_button"),
+            ) {
+                Text("حسناً", fontFamily = NotoSansArabicFontFamily, color = appColors.activeAccent)
+            }
+        },
+    )
+}
+
+@Composable
+fun FilePropertiesDialog(
+    details: FileDetails,
+    onDismiss: () -> Unit,
+) {
+    val appColors = LocalAppColors.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = appColors.listSurface,
+        title = {
+            Text(
+                text = "تفاصيل العنصر",
+                fontFamily = NotoSansArabicFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 17.sp,
+                color = appColors.textPrimary,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DetailRow("الاسم", details.item.name, isLtr = true)
+                DetailRow("المسار", details.item.path, isLtr = true)
+                DetailRow("الحجم", "${FileFormatters.formatSize(details.totalSizeBytes)} (${details.totalSizeBytes} B)")
+                if (details.item.isDirectory) {
+                    DetailRow("المحتوى", "${details.folderCount} مجلد، ${details.fileCount} ملف")
+                } else {
+                    DetailRow("النوع", details.mimeType, isLtr = true)
+                }
+                DetailRow("آخر تعديل", FileFormatters.formatDate(details.item.lastModifiedMillis))
+                val perms = buildString {
+                    append(if (details.item.isReadable) "قراءة " else "")
+                    append(if (details.item.isWritable) "• كتابة" else "• للقراءة فقط")
+                }
+                DetailRow("الصلاحيات", perms)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("إغلاق", fontFamily = NotoSansArabicFontFamily, color = appColors.activeAccent)
+            }
+        },
+    )
+}
+
+@Composable
+private fun DetailRow(label: String, value: String, isLtr: Boolean = false) {
+    val appColors = LocalAppColors.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = label,
+            fontFamily = NotoSansArabicFontFamily,
+            fontSize = 11.5.sp,
+            color = appColors.textSecondary,
+        )
+        Text(
+            text = value,
+            fontFamily = if (isLtr) RobotoFontFamily else NotoSansArabicFontFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = 13.5.sp,
+            color = appColors.textPrimary,
+        )
+    }
+}
+
+@Composable
+fun SortOptionsDialog(
+    paneId: PaneId,
+    showApplyToBoth: Boolean,
+    currentField: SortField,
+    currentOrder: SortOrder,
+    onDismiss: () -> Unit,
+    onApply: (SortField, SortOrder, Boolean) -> Unit,
+) {
+    val appColors = LocalAppColors.current
+    var selectedField by remember(paneId, currentField) { mutableStateOf(currentField) }
+    var selectedOrder by remember(paneId, currentOrder) { mutableStateOf(currentOrder) }
+    var applyToBoth by remember(paneId) { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = appColors.listSurface,
+        title = {
+            Text(
+                text = "ترتيب الملفات (${if (paneId == PaneId.A) "اللوحة A" else "اللوحة B"})",
+                fontFamily = NotoSansArabicFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 17.sp,
+                color = appColors.textPrimary,
+            )
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SortField.entries.forEach { field ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { selectedField = field }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = selectedField == field,
+                            onClick = { selectedField = field },
+                            colors = RadioButtonDefaults.colors(selectedColor = appColors.activeAccent),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = field.labelAr,
+                            fontFamily = NotoSansArabicFontFamily,
+                            fontSize = 14.sp,
+                            color = appColors.textPrimary,
+                        )
+                    }
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = appColors.divider)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    SortOrder.entries.forEach { order ->
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { selectedOrder = order }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = selectedOrder == order,
+                                onClick = { selectedOrder = order },
+                                colors = RadioButtonDefaults.colors(selectedColor = appColors.activeAccent),
+                            )
+                            Text(
+                                text = order.labelAr,
+                                fontFamily = NotoSansArabicFontFamily,
+                                fontSize = 13.5.sp,
+                                color = appColors.textPrimary,
+                            )
+                        }
+                    }
+                }
+                if (showApplyToBoth) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = appColors.divider)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { applyToBoth = !applyToBoth }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = applyToBoth,
+                            onCheckedChange = { applyToBoth = it },
+                            colors = CheckboxDefaults.colors(checkedColor = appColors.activeAccent),
+                        )
+                        Text(
+                            text = "تطبيق الترتيب على اللوحتين (A و B)",
+                            fontFamily = NotoSansArabicFontFamily,
+                            fontSize = 13.sp,
+                            color = appColors.textPrimary,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onApply(selectedField, selectedOrder, applyToBoth)
+                    onDismiss()
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = appColors.activeAccent),
+            ) {
+                Text("تطبيق", fontFamily = NotoSansArabicFontFamily, color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel), fontFamily = NotoSansArabicFontFamily)
+            }
+        },
+    )
+}
+
+@Composable
+fun ConfirmCrossPaneTransferDialog(
+    confirmation: PendingTransferConfirmation,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val appColors = LocalAppColors.current
+    val count = confirmation.sourcePaths.size
+    val firstItemName = confirmation.sourcePaths.firstOrNull()?.substringAfterLast(java.io.File.separatorChar) ?: ""
+    val sourceLabel = if (confirmation.sourcePaneId == PaneId.A) "اللوحة A" else "اللوحة B"
+    val targetLabel = if (confirmation.targetPaneId == PaneId.A) "اللوحة A" else "اللوحة B"
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = appColors.listSurface,
+        title = {
+            Text(
+                text = stringResource(R.string.confirm_move_title),
+                fontFamily = NotoSansArabicFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 17.sp,
+                color = appColors.textPrimary,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = if (count == 1 && firstItemName.isNotEmpty()) {
+                        "سيتم نقل \"$firstItemName\" من $sourceLabel إلى $targetLabel وحذفه من المسار الأصلي بعد التحقق من السلامة."
+                    } else {
+                        "سيتم نقل $count عناصر (${FileFormatters.formatSize(confirmation.totalBytes)}) من $sourceLabel إلى $targetLabel وحذفها من المسار الأصلي بعد التحقق من السلامة."
+                    },
+                    fontFamily = NotoSansArabicFontFamily,
+                    fontSize = 13.5.sp,
+                    color = appColors.textPrimary,
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(appColors.background)
+                        .padding(10.dp),
+                ) {
+                    Text(
+                        text = "مسار الوجهة ($targetLabel):",
+                        fontFamily = NotoSansArabicFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.5.sp,
+                        color = appColors.textSecondary,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = confirmation.destinationDirPath,
+                        fontFamily = RobotoFontFamily,
+                        fontSize = 12.5.sp,
+                        color = appColors.activeAccent,
+                        style = TextStyle(textDirection = TextDirection.Ltr),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(containerColor = appColors.activeAccent),
+                modifier = Modifier.testTag("confirm_cross_pane_move_button"),
+            ) {
+                Text(
+                    text = stringResource(R.string.confirm_move_now),
+                    fontFamily = NotoSansArabicFontFamily,
+                    color = Color.White,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("dismiss_cross_pane_move_button"),
+            ) {
+                Text(stringResource(R.string.action_cancel), fontFamily = NotoSansArabicFontFamily)
+            }
+        },
+    )
+}

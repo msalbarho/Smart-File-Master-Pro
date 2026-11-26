@@ -1,0 +1,149 @@
+<resources>
+    <string name="app_name">مدير الملفات</string>
+    <string name="nav_my_files">ملفاتي</string>
+    <string name="nav_tree">الشجرة</string>
+    <string name="nav_apps">التطبيقات</string>
+    <string name="nav_favorites">المفضلة</string>
+    <string name="nav_settings">الإعدادات</string>
+
+    <string name="internal_storage">التخزين الداخلي</string>
+    <string name="sd_card">بطاقة الذاكرة (SD)</string>
+    <string name="app_storage">مساحة التطبيق</string>
+
+    <string name="pane_a">اللوحة A</string>
+    <string name="pane_b">اللوحة B</string>
+
+    <string name="action_copy">نسخ</string>
+    <string name="action_move">نقل</string>
+    <string name="action_delete">حذف</string>
+    <string name="action_rename">إعادة تسمية</string>
+    <string name="action_select">تحديد</string>
+    <string name="action_more">مزيد</string>
+    <string name="action_share">مشاركة</string>
+    <string name="action_open">فتح</string>
+    <string name="action_compress_zip">ضغط ZIP</string>
+    <string name="action_extract_zip">فك الضغط</string>
+    <string name="action_add_favorite">إضافة للمفضلة</string>
+    <string name="action_remove_favorite">إزالة من المفضلة</string>
+    <string name="action_properties">التفاصيل</string>
+    <string name="action_new_folder">مجلد جديد</string>
+    <string name="action_new_file">ملف جديد</string>
+    <string name="action_cancel">إلغاء</string>
+    <string name="action_confirm">تأكيد</string>
+    <string name="action_save">حفظ</string>
+    <string name="action_grant_permission">منح الإذن</string>
+
+    <string name="search_hint">ابحث عن ملف أو مجلد…</string>
+    <string name="empty_folder">المجلد فارغ</string>
+    <string name="permission_banner_text">يلزم إذن الوصول إلى جميع الملفات لاستعراض ذاكرة الجهاز بالكامل</string>
+
+    <string name="apps_user_tab">تطبيقات المستخدم</string>
+    <string name="apps_system_tab">تطبيقات النظام</string>
+    <string name="apps_apk_tab">ملفات APK</string>
+    <string name="app_export_apk">تصدير ملف APK</string>
+    <string name="app_info">تفاصيل التطبيق</string>
+    <string name="app_open">فتح التطبيق</string>
+    <string name="app_uninstall">إلغاء التثبيت</string>
+    <string name="app_share_details">مشاركة تفاصيل التطبيق</string>
+
+    <string name="cd_back">رجوع</string>
+    <string name="cd_menu">القائمة</string>
+    <string name="cd_search">بحث</string>
+    <string name="cd_dual_pane">تبديل النافذتين</string>
+    <string name="cd_more_options">خيارات إضافية</string>
+    <string name="cd_close_selection">إلغاء التحديد</string>
+    <string name="cd_home_storage">الجذر</string>
+    <string name="cd_expand_folder">توسيع المجلد</string>
+    <string name="cd_collapse_folder">طي المجلد</string>
+    <string name="cd_play_pause">تشغيل أو إيقاف مؤقت</string>
+    <string name="cd_fullscreen">ملء الشاشة</string>
+    <string name="cd_mute">كتم الصوت</string>
+    <string name="cd_rotate">تدوير</string>
+
+    <!-- Phase 01 & 01.1: File Operations, Conflict Resolution, Progress & Error Messages -->
+    <string name="op_copying">جاري النسخ…</string>
+    <string name="op_moving">جاري النقل…</string>
+    <string name="op_deleting">جاري الحذف…</string>
+    <string name="op_cancelling">جاري الإلغاء…</string>
+    <string name="op_result_title">نتيجة العملية</string>
+    <string name="op_status_success">اكتملت العملية بنجاح</string>
+    <string name="op_status_partial">اكتملت العملية جزئياً</string>
+    <string name="op_status_skipped">تم تخطي العناصر المحددة</string>
+    <string name="op_status_cancelled">تم إلغاء العملية</string>
+    <string name="op_status_failed">فشلت العملية</string>
+
+    <string name="conflict_title_file">الملف موجود بالفعل</string>
+    <string name="conflict_title_dir">المجلد موجود بالفعل</string>
+    <string name="conflict_title_type_mismatch">تعارض بين ملف ومجلد بنفس الاسم</string>
+    <string name="conflict_apply_all">تطبيق القرار على جميع التعارضات المتبقية</string>
+    <string name="conflict_replace">استبدال</string>
+    <string name="conflict_skip">تخطي</string>
+    <string name="conflict_keep_both">الاحتفاظ بالاثنين</string>
+    <string name="conflict_cancel_op">إلغاء العملية</string>
+
+    <string name="delete_dir_warning">تحذير: يتضمن التحديد مجلدات سيتم حذفها نهائياً مع جميع محتوياتها.</string>
+    <string name="rename_ext_warning">تنبيه: تغيير امتداد الملف قد يمنع فتحه بشكل صحيح.</string>
+
+    <string name="err_permission_denied">تم رفض الإذن: لا توجد صلاحية كافية</string>
+    <string name="err_file_not_found">الملف أو المجلد غير موجود</string>
+    <string name="err_source_unavailable">المصدر غير متاح أو تعذرت قراءته</string>
+    <string name="err_dest_unavailable">الوجهة غير متاحة أو للقراءة فقط</string>
+    <string name="err_insufficient_storage">لا توجد مساحة تخزين كافية في الوجهة</string>
+    <string name="err_duplicate_name">يوجد عنصر بنفس الاسم بالفعل</string>
+    <string name="err_invalid_name">الاسم المدخل غير صالح</string>
+    <string name="err_read_failure">فشلت قراءة الملف المصدر</string>
+    <string name="err_write_failure">فشلت الكتابة أو المزامنة مع وحدة التخزين</string>
+    <string name="err_sync_failure">فشلت مزامنة البيانات مع وحدة التخزين</string>
+    <string name="err_verification_failed">فشل التحقق من سلامة النسخ</string>
+    <string name="err_delete_failed">تعذر حذف المصدر</string>
+    <string name="err_cancelled">تم إلغاء العملية قبل الاكتمال</string>
+    <string name="err_partial_failure">اكتمل النسخ مع تعذر حذف بعض العناصر المصدر</string>
+    <string name="err_self_or_descendant">لا يمكن نسخ أو نقل المجلد إلى نفسه أو إلى مجلد فرعي داخله</string>
+    <string name="err_same_file">المصدر والوجهة يمثلان نفس الملف</string>
+    <string name="err_protected_root">لا يمكن حذف جذر التخزين أو المجلد المحمي</string>
+    <string name="err_busy_operation">توجد عملية أخرى قيد التنفيذ على نفس المسار</string>
+    <string name="err_symlink_unsupported">رابط رمزي غير مدعوم تم تخطيه والحفاظ عليه في المصدر</string>
+    <string name="err_source_changed">تغير الملف المصدر أثناء العملية وتم الحفاظ عليه دون حذف</string>
+    <string name="err_dest_changed">تغير الملف الوجهة أو ظهر ملف غير متوقع أثناء العملية</string>
+    <string name="err_dir_not_empty_after_copy">المجلد المصدر لم يعد فارغاً بعد النسخ وتم الحفاظ عليه</string>
+    <string name="err_canonical_failed">تعذر التحقق من المسار الحقيقي للعنصر بأمان</string>
+    <string name="err_backup_restore_failed">فشلت استعادة النسخة الاحتياطية وتم الإبقاء عليها حفاظاً على البيانات</string>
+    <string name="err_journal_failure">تعذر حفظ سجل المعاملة الآمن؛ تم إيقاف التعديل حفاظاً على البيانات</string>
+    <string name="err_recovery_ambiguous">تم العثور على عملية استبدال متوقفة تتطلب مراجعة يدوية مع الحفاظ على جميع الملفات</string>
+    <string name="err_recovery_corrupted">تم العثور على سجل معاملة تالف أو غير مقروء وتم الإبقاء عليه دون حذف</string>
+    <string name="recovery_restored_notice">تمت استعادة الملف الأصلي تلقائياً بعد مقاطعة عملية استبدال سابقة</string>
+    <string name="recovery_completed_notice">تم إتمام تنظيف عملية استبدال منقطعة بعد التحقق من سلامة الوجهة</string>
+
+    <!-- Phase 02: Dual-Pane Explorer -->
+    <string name="cd_forward">للأمام</string>
+    <string name="cd_swap_panes">تبديل موضع اللوحتين</string>
+    <string name="cd_maximize_pane">تكبير اللوحة</string>
+    <string name="cd_restore_dual_pane">استعادة عرض اللوحتين</string>
+    <string name="action_restore_dual_pane">استعادة النافذتين</string>
+    <string name="action_deselect_all">إلغاء تحديد الكل</string>
+    <string name="action_invert_selection">عكس التحديد</string>
+    <string name="action_copy_to_b">نسخ إلى B</string>
+    <string name="action_copy_to_a">نسخ إلى A</string>
+    <string name="action_move_to_b">نقل إلى B</string>
+    <string name="action_move_to_a">نقل إلى A</string>
+    <string name="clipboard_copy_label">حافظة النسخ (%1$d)</string>
+    <string name="clipboard_cut_label">حافظة القص/النقل (%1$d)</string>
+    <string name="clipboard_paste_here">لصق هنا</string>
+    <string name="clipboard_paste_opposite_a">لصق في A</string>
+    <string name="clipboard_paste_opposite_b">لصق في B</string>
+    <string name="confirm_move_title">تأكيد النقل بين اللوحتين</string>
+    <string name="confirm_move_now">نقل الآن</string>
+    <string name="pane_view_compact">عرض مدمج للوحة</string>
+    <string name="pane_view_list">عرض قياسي للوحة</string>
+
+    <!-- Phase 02.1: Dynamic Adaptive Sky Background -->
+    <string name="setting_sky_section_title">الخلفية السماوية التكيفية</string>
+    <string name="setting_dynamic_sky_title">الخلفية السماوية الديناميكية</string>
+    <string name="setting_dynamic_sky_subtitle">سماء حية تتحول بسلاسة بين النهار والليل حسب المظهر</string>
+    <string name="setting_sky_animation_title">تحريك السحب</string>
+    <string name="setting_sky_animation_subtitle">حركة بطيئة وهادئة لطبقات السحب مع احترام إعدادات النظام</string>
+    <string name="setting_sky_intensity_title">شدة إظهار الخلفية</string>
+    <string name="setting_sky_intensity_subtitle">التحكم بدرجة وضوح السماء خلف القوائم مع الحفاظ على التباين</string>
+    <string name="setting_sky_preview_label">معاينة المشهد الجوي المباشر</string>
+    <string name="dual_pane_narrow_hint">العرض المزدوج المتزامن يعمل تلقائياً على الشاشات العريضة؛ مرّر للتنقل بين اللوحتين A و B</string>
+</resources>

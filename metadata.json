@@ -1,0 +1,6 @@
+{
+  "name": "مدير الملفات",
+  "description": "مدير ملفات محلي احترافي لنظام أندرويد بنظام نافذتين وشجرة مجلدات ومدير تطبيقات وعارض PDF والوسائط.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
