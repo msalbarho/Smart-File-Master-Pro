@@ -117,6 +117,10 @@ class ExplorerViewModel @JvmOverloads constructor(
     private val _recoveryReport = MutableStateFlow<RecoveryReport?>(null)
     val recoveryReport: StateFlow<RecoveryReport?> = _recoveryReport.asStateFlow()
 
+    private val _pendingPermanentDeleteUnsupported = MutableStateFlow<Pair<PaneId, List<String>>?>(null)
+    val pendingPermanentDeleteUnsupported: StateFlow<Pair<PaneId, List<String>>?> =
+        _pendingPermanentDeleteUnsupported.asStateFlow()
+
     private val _statusMessages = MutableSharedFlow<String>(extraBufferCapacity = 16)
     val statusMessages: SharedFlow<String> = _statusMessages.asSharedFlow()
 
@@ -722,8 +726,57 @@ class ExplorerViewModel @JvmOverloads constructor(
         activeOperationJob = viewModelScope.launch {
             try {
                 recoveryJob.join()
-                val result = fileRepository.deleteItems(
+                val trashResult = fileRepository.moveToTrash(
                     paths = capturedPaths,
+                    storageRoots = _storageRoots.value,
+                    protectedRoots = protectedRoots,
+                    isCancelled = { operationCancelledFlag.get() },
+                )
+                if (trashResult.succeededPaths.isNotEmpty()) {
+                    clearSelection(paneId)
+                    reloadPane(paneId)
+                    val opposite = oppositePane(paneId)
+                    if (!isShowingInstalledApplications(opposite)) {
+                        reloadPane(opposite)
+                    }
+                    _statusMessages.tryEmit("تم نقل ${trashResult.succeededPaths.size} عنصر إلى سلة المحذوفات")
+                }
+                if (trashResult.unsupportedPaths.isNotEmpty()) {
+                    // Never silently fall back to permanent deletion; require separate explicit confirmation
+                    _pendingPermanentDeleteUnsupported.value = paneId to trashResult.unsupportedPaths
+                } else if (trashResult.failedItems.isNotEmpty()) {
+                    _batchResult.value = BatchOperationResult(
+                        operationType = com.example.model.OperationType.DELETE,
+                        status = if (trashResult.succeededPaths.isEmpty()) OperationStatus.FAILED else OperationStatus.PARTIAL,
+                        totalRequested = capturedPaths.size,
+                        succeededPaths = trashResult.succeededPaths,
+                        failedItems = trashResult.failedItems,
+                        summaryMessage = trashResult.failedItems.first().reason,
+                    )
+                }
+            } finally {
+                _operationProgress.value = null
+            }
+        }
+    }
+
+    fun dismissPendingPermanentDeleteUnsupported() {
+        _pendingPermanentDeleteUnsupported.value = null
+    }
+
+    fun confirmPermanentDeleteUnsupported() {
+        val pending = _pendingPermanentDeleteUnsupported.value ?: return
+        _pendingPermanentDeleteUnsupported.value = null
+        val (paneId, unsupportedPaths) = pending
+        if (unsupportedPaths.isEmpty()) return
+
+        val protectedRoots = _storageRoots.value.map { it.path }.toSet()
+        operationCancelledFlag.set(false)
+        activeOperationJob = viewModelScope.launch {
+            try {
+                recoveryJob.join()
+                val result = fileRepository.deleteItems(
+                    paths = unsupportedPaths,
                     protectedRoots = protectedRoots,
                     isCancelled = { operationCancelledFlag.get() },
                     onProgress = { _operationProgress.value = it },
@@ -731,7 +784,7 @@ class ExplorerViewModel @JvmOverloads constructor(
                 handleBatchResult(
                     result = result,
                     sourcePaneToUpdate = paneId,
-                    capturedSources = capturedPaths,
+                    capturedSources = unsupportedPaths,
                     targetDirPath = null,
                     fromCutClipboard = false,
                 )

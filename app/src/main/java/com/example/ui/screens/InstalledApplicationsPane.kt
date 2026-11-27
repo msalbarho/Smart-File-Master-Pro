@@ -16,12 +16,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -33,6 +38,7 @@ import com.example.model.PaneId
 import com.example.model.StorageRoot
 import com.example.ui.theme.LocalAppColors
 import com.example.ui.theme.LocalSkySurfaceStyle
+import com.example.ui.theme.NotoSansArabicFontFamily
 import com.example.util.FileFormatters
 import com.example.viewmodel.AppManagerViewModel
 import com.example.viewmodel.AppSortOption
@@ -76,11 +82,52 @@ internal fun DeviceStorageMenuContent(
 
 @Composable
 private fun DeviceStorageMenuItem(root: StorageRoot, onRoot: (StorageRoot) -> Unit) {
+    val colors = LocalAppColors.current
+    val icon = when {
+        root.isAppPrivate -> Icons.Rounded.Folder
+        root.isRemovable -> Icons.Rounded.SdStorage
+        else -> Icons.Rounded.Smartphone
+    }
     DropdownMenuItem(
-        text = {
-            Text(root.title)
-            StorageCapacity(root)
+        leadingIcon = {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (root.isAccessible) colors.activeAccent else colors.textSecondary,
+                modifier = Modifier.size(22.dp),
+            )
         },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = root.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = NotoSansArabicFontFamily,
+                    color = if (root.isAccessible) colors.textPrimary else colors.textSecondary,
+                )
+                StorageCapacity(root)
+                if (!root.isAppPrivate && root.isAccessible && root.totalBytes > 0L) {
+                    val usedFraction = ((root.totalBytes - root.availableBytes).coerceAtLeast(0L).toFloat() /
+                        root.totalBytes.toFloat()).coerceIn(0f, 1f)
+                    LinearProgressIndicator(
+                        progress = { usedFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(2.dp)),
+                        color = colors.activeAccent,
+                        trackColor = colors.divider,
+                    )
+                }
+            }
+        },
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         enabled = root.isAccessible,
         onClick = { onRoot(root) },
     )
@@ -90,20 +137,21 @@ private fun DeviceStorageMenuItem(root: StorageRoot, onRoot: (StorageRoot) -> Un
 internal fun StorageCapacity(root: StorageRoot) {
     val text = when {
         !root.isAccessible -> stringResource(R.string.device_storage_unavailable)
-        root.totalBytes > 0 -> stringResource(
-            R.string.device_storage_capacity,
-            FileFormatters.formatSize((root.totalBytes - root.availableBytes).coerceAtLeast(0)),
-            FileFormatters.formatSize(root.totalBytes),
-            FileFormatters.formatSize(root.availableBytes),
-        )
+        root.isAppPrivate -> stringResource(R.string.device_app_private_shared_volume)
+        root.totalBytes > 0 -> {
+            val availStr = "\u2066${FileFormatters.formatSize(root.availableBytes)}\u2069"
+            val totalStr = "\u2066${FileFormatters.formatSize(root.totalBytes)}\u2069"
+            stringResource(R.string.device_storage_available_of_total, availStr, totalStr)
+        }
         else -> ""
     }
     val readOnly = stringResource(R.string.device_storage_read_only).takeIf { root.isAccessible && root.isReadOnly }
     val label = listOfNotNull(text.takeIf { it.isNotEmpty() }, readOnly).joinToString(" · ")
     if (label.isNotEmpty()) {
         Text(
-            label,
+            text = label,
             style = MaterialTheme.typography.labelSmall,
+            fontFamily = NotoSansArabicFontFamily,
             color = LocalAppColors.current.textSecondary,
         )
     }

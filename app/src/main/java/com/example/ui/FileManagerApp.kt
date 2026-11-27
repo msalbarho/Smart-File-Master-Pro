@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -47,11 +48,14 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.ViewColumn
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -71,6 +75,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -152,6 +157,9 @@ import com.example.util.FileOpenTarget
 import com.example.util.ViewerRouting
 import com.example.viewmodel.AppManagerViewModel
 import com.example.viewmodel.ExplorerViewModel
+import com.example.ui.screens.StorageAnalyzerScreen
+import com.example.viewmodel.AnalyzerSubScreen
+import com.example.viewmodel.StorageAnalyzerViewModel
 import com.example.viewmodel.TreeViewModel
 import kotlinx.coroutines.launch
 import java.io.File
@@ -162,6 +170,7 @@ private object Routes {
     const val APPS = "apps"
     const val FAVORITES = "favorites"
     const val SETTINGS = "settings"
+    const val STORAGE_ANALYZER = "storage_analyzer"
 }
 
 private sealed class ActiveViewer {
@@ -185,6 +194,7 @@ fun FileManagerApp(
     explorerViewModel: ExplorerViewModel = viewModel(),
     treeViewModel: TreeViewModel = viewModel(),
     appManagerViewModel: AppManagerViewModel = viewModel(),
+    storageAnalyzerViewModel: StorageAnalyzerViewModel = viewModel(),
 ) {
     val context = LocalContext.current
     val settings by explorerViewModel.settings.collectAsStateWithLifecycle()
@@ -205,7 +215,35 @@ fun FileManagerApp(
             val scope = rememberCoroutineScope()
 
             val storageRoots by explorerViewModel.storageRoots.collectAsStateWithLifecycle()
+            val pendingPermanentDeleteUnsupported by explorerViewModel.pendingPermanentDeleteUnsupported.collectAsStateWithLifecycle()
             val installedApplicationPanes by explorerViewModel.installedApplicationPanes.collectAsStateWithLifecycle()
+
+            pendingPermanentDeleteUnsupported?.let { (_, unsupportedPaths) ->
+                AlertDialog(
+                    onDismissRequest = { explorerViewModel.dismissPendingPermanentDeleteUnsupported() },
+                    title = { Text(stringResource(R.string.trash_unsupported_title), fontFamily = NotoSansArabicFontFamily) },
+                    text = {
+                        Text(
+                            stringResource(R.string.trash_unsupported_message, unsupportedPaths.size),
+                            fontFamily = NotoSansArabicFontFamily,
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { explorerViewModel.confirmPermanentDeleteUnsupported() }) {
+                            Text(
+                                stringResource(R.string.permanent_delete_confirm_btn),
+                                color = androidx.compose.ui.graphics.Color(0xFFD32F2F),
+                                fontFamily = NotoSansArabicFontFamily,
+                            )
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { explorerViewModel.dismissPendingPermanentDeleteUnsupported() }) {
+                            Text(stringResource(R.string.cancel_btn), fontFamily = NotoSansArabicFontFamily)
+                        }
+                    },
+                )
+            }
             val appExportProgress by appManagerViewModel.exportProgress.collectAsStateWithLifecycle()
             val appExportResult by appManagerViewModel.lastExportResult.collectAsStateWithLifecycle()
             val appPaneState = rememberSaveableStateHolder()
@@ -331,6 +369,11 @@ fun FileManagerApp(
                 }
             }
             LaunchedEffect(Unit) {
+                storageAnalyzerViewModel.statusMessages.collect { msg ->
+                    snackbarHostState.showSnackbar(msg)
+                }
+            }
+            LaunchedEffect(Unit) {
                 appManagerViewModel.messages.collect { msg ->
                     snackbarHostState.showSnackbar(msg)
                 }
@@ -411,20 +454,36 @@ fun FileManagerApp(
             val navBackStackEntry by navController.currentBackStackEntryAsState()
             val currentRoute = navBackStackEntry?.destination?.route ?: Routes.EXPLORER
 
+            val opaqueDrawerContainerColor = if (appColors.isDark) {
+                com.example.ui.theme.DarkTopBar
+            } else {
+                com.example.ui.theme.LightListSurface
+            }
+            val opaqueDrawerHeaderColor = appColors.topBar
+
             Box(modifier = Modifier.fillMaxSize()) {
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 gesturesEnabled = currentRoute == Routes.EXPLORER && activeViewer == null,
                 drawerContent = {
                     ModalDrawerSheet(
-                        drawerContainerColor = skySurfaceStyle.listSurface,
+                        drawerContainerColor = opaqueDrawerContainerColor,
                         drawerContentColor = appColors.textPrimary,
-                        modifier = Modifier.width(280.dp),
+                        drawerTonalElevation = 0.dp,
+                        modifier = Modifier
+                            .width(292.dp)
+                            .background(opaqueDrawerContainerColor),
                     ) {
                         Column(
                             modifier = Modifier
+                                .fillMaxSize()
+                                .background(opaqueDrawerContainerColor)
+                                .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                        ) {
+                        Column(
+                            modifier = Modifier
                                 .fillMaxWidth()
-                                .background(skySurfaceStyle.topBarSurface)
+                                .background(opaqueDrawerHeaderColor)
                                 .statusBarsPadding()
                                 .padding(18.dp),
                         ) {
@@ -464,6 +523,14 @@ fun FileManagerApp(
                             },
                         )
                         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = appColors.divider)
+                        val drawerItemColors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = appColors.selectionBg,
+                            selectedIconColor = appColors.activeAccent,
+                            selectedTextColor = appColors.textPrimary,
+                            unselectedContainerColor = Color.Transparent,
+                            unselectedIconColor = appColors.textSecondary,
+                            unselectedTextColor = appColors.textPrimary,
+                        )
                         NavigationDrawerItem(
                             label = {
                                 Text(
@@ -473,12 +540,55 @@ fun FileManagerApp(
                             },
                             icon = { Icon(Icons.Rounded.ViewColumn, contentDescription = null) },
                             selected = isDualPane,
+                            colors = drawerItemColors,
                             onClick = {
                                 scope.launch { drawerState.close() }
                                 explorerViewModel.toggleDualPane()
                                 showExplorer()
                             },
                         )
+                        NavigationDrawerItem(
+                            label = {
+                                Text(
+                                    stringResource(R.string.storage_analyzer_title),
+                                    fontFamily = NotoSansArabicFontFamily,
+                                )
+                            },
+                            icon = { Icon(androidx.compose.material.icons.Icons.Rounded.PieChart, contentDescription = null) },
+                            selected = currentRoute == Routes.STORAGE_ANALYZER,
+                            colors = drawerItemColors,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                storageAnalyzerViewModel.navigateToSubScreen(AnalyzerSubScreen.OVERVIEW)
+                                navController.navigate(Routes.STORAGE_ANALYZER) {
+                                    popUpTo(Routes.EXPLORER) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                        )
+                        NavigationDrawerItem(
+                            label = {
+                                Text(
+                                    stringResource(R.string.recycle_bin_title),
+                                    fontFamily = NotoSansArabicFontFamily,
+                                )
+                            },
+                            icon = { Icon(androidx.compose.material.icons.Icons.Rounded.DeleteOutline, contentDescription = null) },
+                            selected = false,
+                            colors = drawerItemColors,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                storageAnalyzerViewModel.navigateToSubScreen(AnalyzerSubScreen.RECYCLE_BIN)
+                                navController.navigate(Routes.STORAGE_ANALYZER) {
+                                    popUpTo(Routes.EXPLORER) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        }
                     }
                 },
             ) {
@@ -1098,6 +1208,26 @@ fun FileManagerApp(
                                                 scope.launch { explorerViewModel.settingsRepository.setStartInDualPane(dual) }
                                             },
                                             onRequestAllFilesAccess = ::requestStorageAccess,
+                                        )
+                                    }
+
+                                    composable(Routes.STORAGE_ANALYZER) {
+                                        val activePaneState = if (activePaneId == PaneId.A) paneA else paneB
+                                        StorageAnalyzerScreen(
+                                            viewModel = storageAnalyzerViewModel,
+                                            onNavigateToExplorerPath = { targetPath ->
+                                                explorerViewModel.openDirectory(activePaneId, targetPath)
+                                                showExplorer()
+                                            },
+                                            onOpenFilePreview = { item ->
+                                                openFileItem(activePaneId, item)
+                                            },
+                                            onSelectAlternativeRestoreDir = { onDirPicked ->
+                                                val currentPath = activePaneState.currentPath
+                                                if (currentPath.isNotBlank()) {
+                                                    onDirPicked(File(currentPath))
+                                                }
+                                            },
                                         )
                                     }
                                 }

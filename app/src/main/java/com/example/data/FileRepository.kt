@@ -34,11 +34,17 @@ class FileRepository(
     val engine: FileOperationsEngine = FileOperationsEngine(
         journalStore = FileTransactionJournalStore(File(context.filesDir, "sfm_journal")),
     ),
+    val recycleBinManager: RecycleBinManager = RecycleBinManager(),
 ) {
     private val archiveManager = ArchiveManager()
 
     suspend fun recoverInterruptedTransactions(): RecoveryReport =
         engine.recoverInterruptedTransactions()
+
+    suspend fun recoverInterruptedTrashOperations(
+        roots: List<StorageRoot>,
+    ): com.example.model.TrashRecoveryReport =
+        recycleBinManager.recoverInterruptedTrashOperations(roots)
 
     fun hasAllFilesAccess(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -170,7 +176,7 @@ class FileRepository(
                 ?: throw IllegalStateException("تعذرت قراءة محتويات المجلد — تحقق من صلاحيات التخزين")
             val mapped = children
                 .asSequence()
-                .filter { showHidden || !it.isHidden }
+                .filter { !RecycleBinManager.isInsideTrash(it.absolutePath) && (showHidden || !it.isHidden) }
                 .map { it.toFileItem(showHidden) }
                 .toList()
 
@@ -187,7 +193,12 @@ class FileRepository(
         val io = LocalFileIoAdapter()
         children
             .asSequence()
-            .filter { it.isDirectory && !io.isSymbolicLink(it) && (showHidden || (!it.isHidden && !it.name.startsWith("."))) }
+            .filter {
+                it.isDirectory &&
+                    !io.isSymbolicLink(it) &&
+                    !RecycleBinManager.isInsideTrash(it.absolutePath) &&
+                    (showHidden || (!it.isHidden && !it.name.startsWith(".")))
+            }
             .map { it.toFileItem(showHidden, countChildren = false) }
             .sortedBy { it.name.lowercase(Locale.ROOT) }
             .toList()
@@ -211,6 +222,7 @@ class FileRepository(
             val current = queue.removeFirst()
             val children = current.listFiles() ?: continue
             for (child in children) {
+                if (RecycleBinManager.isInsideTrash(child.absolutePath)) continue
                 if (!showHidden && child.isHidden) continue
                 if (child.name.lowercase(Locale.ROOT).contains(q)) {
                     results.add(child.toFileItem(showHidden))
@@ -258,6 +270,14 @@ class FileRepository(
         onProgress: (com.example.model.OperationProgress) -> Unit = {},
     ): com.example.model.BatchOperationResult =
         engine.deleteBatch(paths, protectedRoots, isCancelled, onProgress)
+
+    suspend fun moveToTrash(
+        paths: List<String>,
+        storageRoots: List<StorageRoot>,
+        protectedRoots: Set<String> = emptySet(),
+        isCancelled: () -> Boolean = { false },
+    ): com.example.model.TrashMoveResult =
+        recycleBinManager.moveToTrash(paths, storageRoots, protectedRoots, isCancelled)
 
     suspend fun compressToZip(
         sourcePaths: List<String>,
