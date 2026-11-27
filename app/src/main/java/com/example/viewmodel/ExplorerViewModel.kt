@@ -1014,6 +1014,10 @@ class ExplorerViewModel @JvmOverloads constructor(
 
     fun compressPaths(paneId: PaneId, paths: List<String>, archiveName: String) {
         if (paths.isEmpty()) return
+        if (activeOperationJob?.isActive == true) {
+            _statusMessages.tryEmit("توجد عملية أخرى قيد التنفيذ حالياً")
+            return
+        }
         val currentDir = getPane(paneId).currentPath
         val cleanZipName = if (archiveName.endsWith(".zip", ignoreCase = true)) {
             archiveName
@@ -1021,34 +1025,68 @@ class ExplorerViewModel @JvmOverloads constructor(
             "$archiveName.zip"
         }
         val destZip = File(currentDir, cleanZipName).absolutePath
-        viewModelScope.launch {
-            recoveryJob.join()
-            fileRepository.compressToZip(paths, destZip)
-                .onSuccess { file ->
+        operationCancelledFlag.set(false)
+        activeOperationJob = viewModelScope.launch {
+            try {
+                recoveryJob.join()
+                fileRepository.compressToZip(
+                    sourcePaths = paths,
+                    destZipPath = destZip,
+                    isCancelled = { operationCancelledFlag.get() },
+                    onProgress = { _operationProgress.value = it },
+                ).onSuccess { file ->
                     clearSelection(paneId)
                     _statusMessages.tryEmit("تم الضغط إلى ${file.name}")
                     refreshAffectedPanes(currentDir, file.absolutePath)
+                }.onFailure {
+                    _statusMessages.tryEmit(if (it is com.example.data.ArchiveCancelledException) "تم إلغاء الضغط" else it.message ?: "فشل الضغط")
                 }
-                .onFailure {
-                    _statusMessages.tryEmit(it.message ?: "فشل الضغط")
-                }
+            } finally {
+                _operationProgress.value = null
+                activeOperationJob = null
+            }
         }
     }
 
-    fun extractZip(paneId: PaneId, zipPath: String) {
-        val currentDir = getPane(paneId).currentPath
-        viewModelScope.launch {
-            recoveryJob.join()
-            fileRepository.extractZip(zipPath, currentDir)
-                .onSuccess { folder ->
+    suspend fun listArchiveEntries(archivePath: String, password: String? = null): Result<List<com.example.data.ArchiveEntry>> =
+        fileRepository.listArchiveEntries(archivePath, password)
+
+    fun extractArchive(
+        paneId: PaneId,
+        archivePath: String,
+        destinationDirectory: String = getPane(paneId).currentPath,
+        selectedEntries: Set<String>? = null,
+        password: String? = null,
+    ) {
+        if (activeOperationJob?.isActive == true) {
+            _statusMessages.tryEmit("توجد عملية أخرى قيد التنفيذ حالياً")
+            return
+        }
+        operationCancelledFlag.set(false)
+        activeOperationJob = viewModelScope.launch {
+            try {
+                recoveryJob.join()
+                fileRepository.extractArchive(
+                    archivePath = archivePath,
+                    destDirPath = destinationDirectory,
+                    selectedEntries = selectedEntries,
+                    password = password,
+                    isCancelled = { operationCancelledFlag.get() },
+                    onProgress = { _operationProgress.value = it },
+                ).onSuccess { folder ->
                     _statusMessages.tryEmit("تم فك الضغط في ${folder.name}")
-                    refreshAffectedPanes(currentDir, folder.absolutePath)
+                    refreshAffectedPanes(destinationDirectory, folder.absolutePath)
+                }.onFailure {
+                    _statusMessages.tryEmit(if (it is com.example.data.ArchiveCancelledException) "تم إلغاء فك الضغط" else it.message ?: "تعذر فك ضغط الأرشيف")
                 }
-                .onFailure {
-                    _statusMessages.tryEmit(it.message ?: "تعذر فك ضغط الأرشيف")
-                }
+            } finally {
+                _operationProgress.value = null
+                activeOperationJob = null
+            }
         }
     }
+
+    fun extractZip(paneId: PaneId, zipPath: String) = extractArchive(paneId, zipPath)
 
     suspend fun loadDetails(path: String): FileDetails? {
         return fileRepository.getFileDetails(path).getOrNull()

@@ -34,6 +34,7 @@ class FileRepository(
         journalStore = FileTransactionJournalStore(File(context.filesDir, "sfm_journal")),
     ),
 ) {
+    private val archiveManager = ArchiveManager()
 
     suspend fun recoverInterruptedTransactions(): RecoveryReport =
         engine.recoverInterruptedTransactions()
@@ -251,63 +252,35 @@ class FileRepository(
     ): com.example.model.BatchOperationResult =
         engine.deleteBatch(paths, protectedRoots, isCancelled, onProgress)
 
-    suspend fun compressToZip(sourcePaths: List<String>, destZipPath: String): Result<File> =
+    suspend fun compressToZip(
+        sourcePaths: List<String>,
+        destZipPath: String,
+        isCancelled: () -> Boolean = { false },
+        onProgress: (com.example.model.OperationProgress) -> Unit = {},
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching { archiveManager.createZip(sourcePaths, destZipPath, isCancelled, onProgress) }
+    }
+
+    suspend fun listArchiveEntries(archivePath: String, password: String? = null): Result<List<ArchiveEntry>> =
         withContext(Dispatchers.IO) {
-            runCatching {
-                val destFile = resolveUniqueDestination(
-                    File(destZipPath).parentFile!!,
-                    File(destZipPath).name,
-                )
-                ZipOutputStream(BufferedOutputStream(FileOutputStream(destFile))).use { zos ->
-                    for (path in sourcePaths) {
-                        val file = File(path)
-                        if (file.exists()) {
-                            zipEntryRecursive(file, file.name, zos)
-                        }
-                    }
-                }
-                destFile
-            }
+            runCatching { archiveManager.listEntries(archivePath, password) }
         }
+
+    suspend fun extractArchive(
+        archivePath: String,
+        destDirPath: String,
+        selectedEntries: Set<String>? = null,
+        password: String? = null,
+        isCancelled: () -> Boolean = { false },
+        onProgress: (com.example.model.OperationProgress) -> Unit = {},
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            archiveManager.extract(archivePath, destDirPath, selectedEntries, password, isCancelled, onProgress)
+        }
+    }
 
     suspend fun extractZip(zipPath: String, destDirPath: String): Result<File> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val zipFile = File(zipPath)
-                val baseDir = File(destDirPath)
-                val targetFolder = resolveUniqueDestination(baseDir, zipFile.nameWithoutExtension)
-                if (!targetFolder.mkdirs()) throw IllegalStateException("تعذر إنشاء مجلد الاستخراج")
-                val targetCanonical = targetFolder.canonicalPath
-
-                ZipInputStream(BufferedInputStream(FileInputStream(zipFile))).use { zis ->
-                    var entry = zis.nextEntry
-                    val buffer = ByteArray(8192)
-                    while (entry != null) {
-                        val outFile = File(targetFolder, entry.name)
-                        // Guard against Zip Slip path traversal
-                        if (!outFile.canonicalPath.startsWith(targetCanonical + File.separator) &&
-                            outFile.canonicalPath != targetCanonical
-                        ) {
-                            throw SecurityException("مسار غير آمن داخل الأرشيف")
-                        }
-                        if (entry.isDirectory) {
-                            outFile.mkdirs()
-                        } else {
-                            outFile.parentFile?.mkdirs()
-                            FileOutputStream(outFile).use { fos ->
-                                var len: Int
-                                while (zis.read(buffer).also { len = it } > 0) {
-                                    fos.write(buffer, 0, len)
-                                }
-                            }
-                        }
-                        zis.closeEntry()
-                        entry = zis.nextEntry
-                    }
-                }
-                targetFolder
-            }
-        }
+        extractArchive(zipPath, destDirPath)
 
     suspend fun getFileDetails(path: String): Result<FileDetails> = withContext(Dispatchers.IO) {
         runCatching {

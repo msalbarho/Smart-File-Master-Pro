@@ -7,6 +7,7 @@ import java.io.File
 
 enum class FileOpenTarget {
     DIRECTORY,
+    ARCHIVE,
     IMAGE,
     VIDEO,
     AUDIO,
@@ -22,6 +23,11 @@ object ViewerRouting {
             return FileOpenTarget.DIRECTORY
         }
         return when (item.category) {
+            FileCategory.ZIP -> if (com.example.data.ArchiveManager.isArchiveFileName(item.name)) {
+                FileOpenTarget.ARCHIVE
+            } else {
+                FileOpenTarget.EXTERNAL
+            }
             FileCategory.IMAGE -> FileOpenTarget.IMAGE
             FileCategory.VIDEO -> FileOpenTarget.VIDEO
             FileCategory.AUDIO -> FileOpenTarget.AUDIO
@@ -33,7 +39,6 @@ object ViewerRouting {
             FileCategory.EBOOK,
             FileCategory.PSD,
             FileCategory.AI,
-            FileCategory.ZIP,
             FileCategory.APK,
             FileCategory.FONT,
             FileCategory.DISK_IMAGE,

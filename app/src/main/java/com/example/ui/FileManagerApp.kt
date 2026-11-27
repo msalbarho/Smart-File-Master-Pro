@@ -102,10 +102,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
+import com.example.data.ArchiveEntry
 import com.example.model.ExplorerDisplayMode
 import com.example.model.FileCategory
 import com.example.model.FileDetails
 import com.example.model.FileItem
+import com.example.ui.components.ArchiveBrowserDialog
+import com.example.ui.components.ArchiveDestination
 import com.example.model.PaneId
 import com.example.model.PaneViewMode
 import com.example.ui.components.BatchResultDialog
@@ -224,6 +227,10 @@ fun FileManagerApp(
             var showNewFileDialog by remember { mutableStateOf(false) }
             var renameTarget by remember { mutableStateOf<Pair<PaneId, FileItem>?>(null) }
             var compressTargets by remember { mutableStateOf<Pair<PaneId, List<String>>?>(null) }
+            var archiveBrowserTarget by remember { mutableStateOf<Pair<PaneId, String>?>(null) }
+            var archiveBrowserEntries by remember { mutableStateOf<List<ArchiveEntry>>(emptyList()) }
+            var archiveBrowserLoading by remember { mutableStateOf(false) }
+            var archiveBrowserError by remember { mutableStateOf<String?>(null) }
             var deleteTargets by remember { mutableStateOf<Pair<PaneId, List<String>>?>(null) }
             var detailsTarget by remember { mutableStateOf<FileDetails?>(null) }
             var sortTargetPaneId by remember { mutableStateOf<PaneId?>(null) }
@@ -284,6 +291,16 @@ fun FileManagerApp(
                     snackbarHostState.showSnackbar(msg)
                 }
             }
+            LaunchedEffect(archiveBrowserTarget) {
+                val target = archiveBrowserTarget ?: return@LaunchedEffect
+                archiveBrowserEntries = emptyList()
+                archiveBrowserError = null
+                archiveBrowserLoading = true
+                explorerViewModel.listArchiveEntries(target.second)
+                    .onSuccess { archiveBrowserEntries = it }
+                    .onFailure { archiveBrowserError = it.message ?: "تعذر قراءة محتويات الأرشيف" }
+                archiveBrowserLoading = false
+            }
 
             fun openExternalChooser(file: File) {
                 val opened = FileFormatters.openFileExternally(context, file)
@@ -298,6 +315,9 @@ fun FileManagerApp(
                 when (ViewerRouting.resolveFileOpenTarget(item)) {
                     FileOpenTarget.DIRECTORY -> {
                         explorerViewModel.openDirectory(paneId, item.path)
+                    }
+                    FileOpenTarget.ARCHIVE -> {
+                        archiveBrowserTarget = paneId to item.path
                     }
                     FileOpenTarget.IMAGE -> {
                         val paneItems = explorerViewModel.getPane(paneId).items
@@ -1085,7 +1105,7 @@ fun FileManagerApp(
                     onRename = { renameTarget = paneId to item },
                     onShare = { FileFormatters.shareFiles(context, listOf(File(item.path))) },
                     onCompress = { compressTargets = paneId to listOf(item.path) },
-                    onExtract = { explorerViewModel.extractZip(paneId, item.path) },
+                    onExtract = { archiveBrowserTarget = paneId to item.path },
                     onToggleFavorite = { explorerViewModel.toggleFavorite(item.path) },
                     onDetails = {
                         scope.launch {
@@ -1140,6 +1160,28 @@ fun FileManagerApp(
                     validator = { explorerViewModel.validateNewEntryName(it) },
                     onDismiss = { compressTargets = null },
                     onConfirm = { archiveName -> explorerViewModel.compressPaths(paneId, paths, archiveName) },
+                )
+            }
+
+            archiveBrowserTarget?.let { (sourcePaneId, archivePath) ->
+                val oppositePaneId = if (sourcePaneId == PaneId.A) PaneId.B else PaneId.A
+                val sourcePath = (if (sourcePaneId == PaneId.A) paneA else paneB).currentPath
+                val oppositePath = (if (oppositePaneId == PaneId.A) paneA else paneB).currentPath
+                val destinations = buildList {
+                    if (sourcePath.isNotBlank()) add(ArchiveDestination("اللوحة ${sourcePaneId.name}", sourcePath))
+                    if (isDualPane && oppositePath.isNotBlank()) add(ArchiveDestination("اللوحة ${oppositePaneId.name}", oppositePath))
+                }
+                ArchiveBrowserDialog(
+                    archiveName = File(archivePath).name,
+                    entries = archiveBrowserEntries,
+                    destinations = destinations,
+                    isLoading = archiveBrowserLoading,
+                    errorMessage = archiveBrowserError,
+                    onDismiss = { archiveBrowserTarget = null },
+                    onExtract = { selected, destination, password ->
+                        explorerViewModel.extractArchive(sourcePaneId, archivePath, destination, selected, password)
+                        archiveBrowserTarget = null
+                    },
                 )
             }
 

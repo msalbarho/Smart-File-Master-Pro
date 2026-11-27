@@ -728,7 +728,7 @@ fun FileActionBottomSheet(
                     onDismiss(); onShare()
                 }
             }
-            if (item.category == FileCategory.ZIP && item.extension == "zip") {
+            if (item.category == FileCategory.ZIP && com.example.data.ArchiveManager.isArchiveFileName(item.name)) {
                 SheetActionRow(Icons.Rounded.Unarchive, stringResource(R.string.action_extract_zip)) {
                     onDismiss(); onExtract()
                 }
