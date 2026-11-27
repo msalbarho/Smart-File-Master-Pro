@@ -24,7 +24,7 @@ internal object ExplorerStateHelpers {
         if (roots.isEmpty()) return null
         val targetFile = File(path)
         return roots
-            .filter { root -> isSameOrDescendantPath(File(root.path), targetFile) }
+            .filter { root -> root.isAccessible && isSameOrDescendantPath(File(root.path), targetFile) }
             .maxByOrNull { canonicalOrNormalized(File(it.path)).length }
     }
 

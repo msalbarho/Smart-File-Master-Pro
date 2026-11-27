@@ -37,9 +37,6 @@
     <string name="empty_folder">المجلد فارغ</string>
     <string name="permission_banner_text">يلزم إذن الوصول إلى جميع الملفات لاستعراض ذاكرة الجهاز بالكامل</string>
 
-    <string name="apps_user_tab">المستخدم</string>
-    <string name="apps_system_tab">النظام</string>
-    <string name="apps_all_tab">الكل</string>
     <string name="apps_apk_tab">المحفوظة</string>
     <string name="app_export_apk">استخراج APK / APKS</string>
     <string name="app_export_split_bundle">تصدير حزمة كاملة (.apks)</string>
@@ -172,4 +169,28 @@
     <string name="text_line_numbers">أرقام الأسطر</string>
     <string name="text_word_wrap">التفاف النص</string>
     <string name="text_encoding_label">الترميز</string>
+    <string name="device_this_phone">هذا الهاتف</string>
+    <string name="device_installed_apps">التطبيقات المثبتة</string>
+    <string name="device_search_apps">البحث بالاسم أو اسم الحزمة</string>
+    <string name="device_no_apps">لا توجد تطبيقات مطابقة</string>
+    <string name="device_app_no_launch">لا يتوفر نشاط لفتح هذا التطبيق</string>
+    <string name="device_app_copy">نسخ كملف APK</string>
+    <string name="device_app_opposite">نسخ APK إلى اللوحة المقابلة</string>
+    <string name="device_app_extract">استخراج APK إلى مجلد محدد</string>
+    <string name="device_app_multi">تحديد متعدد</string>
+    <string name="device_destination_unavailable">مجلد الوجهة غير متاح للكتابة</string>
+    <string name="device_storage_read_only">للقراءة فقط</string>
+    <string name="device_storage_unavailable">التخزين غير متاح</string>
+    <string name="device_storage_capacity">المستخدم %1$s من %2$s · المتاح %3$s</string>
+    <string name="device_storage_removable">وحدة تخزين قابلة للإزالة</string>
+    <string name="device_app_export_done">تم استخراج %1$d حزمة</string>
+    <string name="device_app_exporting">استخراج %1$s (%2$d/%3$d)</string>
+    <string name="device_open_application">فتح التطبيق</string>
+    <string name="device_application_info">معلومات التطبيق</string>
+    <string name="device_app_clear_selection">إلغاء التحديد (%1$d)</string>
+    <string name="device_sort_apps">فرز التطبيقات</string>
+    <string name="device_sort_name">الاسم</string>
+    <string name="device_sort_size">الحجم</string>
+    <string name="device_sort_installed">تاريخ التثبيت</string>
+    <string name="device_sort_updated">آخر تحديث</string>
 </resources>

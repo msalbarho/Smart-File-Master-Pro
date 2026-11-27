@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
@@ -50,7 +51,6 @@ import com.example.ui.components.GoldenFolderIcon
 import com.example.ui.theme.LocalAppColors
 import com.example.ui.theme.NotoSansArabicFontFamily
 import com.example.ui.theme.RobotoFontFamily
-import com.example.util.FileFormatters
 
 @Composable
 fun FolderTreeScreen(
@@ -63,13 +63,14 @@ fun FolderTreeScreen(
     onSelectFolder: (String) -> Unit,
     onOpenInExplorer: (String) -> Unit,
     onRefresh: () -> Unit,
+    onInstalledApps: (() -> Unit)? = null,
 ) {
     val appColors = LocalAppColors.current
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(appColors.background),
+            .background(appColors.listSurface),
     ) {
         Surface(color = appColors.topBar, contentColor = appColors.onTopBar) {
             Row(
@@ -128,7 +129,51 @@ fun FolderTreeScreen(
                 .fillMaxSize()
                 .background(appColors.listSurface),
         ) {
-            storageRoots.forEach { root ->
+            item(key = "device") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Smartphone, null, tint = appColors.activeAccent)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.device_this_phone), color = appColors.textPrimary,
+                        fontWeight = FontWeight.SemiBold)
+                }
+            }
+            storageRoots.filterNot { it.isAppPrivate }.forEach { root ->
+                val isRootExpanded = expandedRoots.contains(root.path)
+                val isRootSelected = selectedPath == root.path
+                item(key = "root_${root.path}") {
+                    StorageRootHeaderRow(
+                        root = root,
+                        isExpanded = isRootExpanded,
+                        isSelected = isRootSelected,
+                        onToggleExpand = { onToggleRootExpand(root.path) },
+                        onClick = { onSelectFolder(root.path) },
+                    )
+                }
+                if (isRootExpanded) {
+                    val nodes = nodesByRoot[root.path].orEmpty()
+                    items(nodes, key = { "node_${root.path}_${it.fileItem.path}" }) { node ->
+                        TreeFolderRow(
+                            node = node,
+                            isSelected = selectedPath == node.fileItem.path,
+                            onToggleExpand = { onToggleFolderExpand(root.path, node.fileItem.path) },
+                            onSelect = { onSelectFolder(node.fileItem.path) },
+                        )
+                    }
+                }
+            }
+            if (onInstalledApps != null) item(key = "installed_apps") {
+                Row(
+                    Modifier.fillMaxWidth().clickable(onClick = onInstalledApps)
+                        .heightIn(min = 48.dp).padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Apps, null, tint = appColors.folderGoldDark)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.device_installed_apps), color = appColors.textPrimary)
+                }
+            }
+            storageRoots.filter { it.isAppPrivate }.forEach { root ->
                 val isRootExpanded = expandedRoots.contains(root.path)
                 val isRootSelected = selectedPath == root.path
                 item(key = "root_${root.path}") {
@@ -172,7 +217,7 @@ private fun StorageRootHeaderRow(
         modifier = Modifier
             .fillMaxWidth()
             .background(if (isSelected) appColors.selectionBg else appColors.listSurface)
-            .clickable(onClick = onClick),
+            .clickable(enabled = root.isAccessible, onClick = onClick),
     ) {
         Row(
             modifier = Modifier
@@ -182,6 +227,7 @@ private fun StorageRootHeaderRow(
         ) {
             IconButton(
                 onClick = onToggleExpand,
+                enabled = root.isAccessible,
                 modifier = Modifier.size(34.dp),
             ) {
                 Icon(
@@ -214,13 +260,8 @@ private fun StorageRootHeaderRow(
                     fontSize = 15.sp,
                     color = appColors.textPrimary,
                 )
-                if (root.totalBytes > 0L) {
-                    Text(
-                        text = "المتاح ${FileFormatters.formatSize(root.availableBytes)} من ${FileFormatters.formatSize(root.totalBytes)}",
-                        fontFamily = NotoSansArabicFontFamily,
-                        fontSize = 11.5.sp,
-                        color = appColors.textSecondary,
-                    )
+                StorageCapacity(root)
+                if (root.isAccessible && root.totalBytes > 0L) {
                     Spacer(modifier = Modifier.height(4.dp))
                     LinearProgressIndicator(
                         progress = { progress },
@@ -246,7 +287,7 @@ private fun TreeFolderRow(
     onSelect: () -> Unit,
 ) {
     val appColors = LocalAppColors.current
-    val indentDp = ((node.depth + 1) * 18).dp
+    val indentDp = ((node.depth + 1).coerceAtMost(7) * 14).dp
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -254,7 +295,7 @@ private fun TreeFolderRow(
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .background(if (isSelected) appColors.selectionBg else appColors.listSurface)
-                .clickable(onClick = onSelect)
+                .clickable(enabled = node.fileItem.isReadable, onClick = onSelect)
                 .padding(start = indentDp, end = 12.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

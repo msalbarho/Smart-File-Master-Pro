@@ -150,7 +150,9 @@ fun ExplorerScreen(
     onSingleSelectionMore: () -> Unit,
 ) {
     val activePane = if (activePaneId == PaneId.A) paneA else paneB
-    val canActiveNavigateBack = activePane.isSelectionMode ||
+    val installedAppsPanes = LocalInstalledAppsNavigation.current?.visiblePanes.orEmpty()
+    val activeShowsApps = activePaneId in installedAppsPanes
+    val canActiveNavigateBack = activeShowsApps || activePane.isSelectionMode ||
         activePane.isSearchActive ||
         activePane.backStack.isNotEmpty() ||
         (activePane.currentPath != activePane.rootPath && activePane.rootPath.isNotEmpty())
@@ -167,13 +169,13 @@ fun ExplorerScreen(
                 CompactPermissionBanner(onGrantClick = onRequestAllFilesAccess)
             }
 
-            if (clipboardState.paths.isNotEmpty()) {
+            if (clipboardState.paths.isNotEmpty() && !activeShowsApps) {
                 val opposite = oppositePane(activePaneId)
                 val oppositePaneState = if (opposite == PaneId.A) paneA else paneB
                 ClipboardActionBar(
                     clipboardState = clipboardState,
                     activePaneId = activePaneId,
-                    canPasteOpposite = oppositePaneState.currentPath.isNotBlank(),
+                    canPasteOpposite = opposite !in installedAppsPanes && oppositePaneState.currentPath.isNotBlank(),
                     onPasteHere = { onPasteClipboard(activePaneId) },
                     onPasteOpposite = { onPasteClipboard(opposite) },
                     onClear = onClearClipboard,
@@ -236,7 +238,7 @@ fun ExplorerScreen(
                     onItemMoreClick = onItemMoreClick,
                     modifier = Modifier.weight(1f),
                 )
-                DualPaneBottomToolbar(
+                if (!activeShowsApps) DualPaneBottomToolbar(
                     activePaneId = activePaneId,
                     onCopy = onDualCopy,
                     onMove = onDualMove,
@@ -515,7 +517,9 @@ private fun SinglePanePage(
     val appColors = LocalAppColors.current
     val skySurfaceStyle = LocalSkySurfaceStyle.current
     var showRootMenu by remember { mutableStateOf(false) }
-    val canGoBack = pane.backStack.isNotEmpty() || (pane.currentPath != pane.rootPath && pane.rootPath.isNotEmpty())
+    val appsNavigation = LocalInstalledAppsNavigation.current
+    val showsApps = pane.id in appsNavigation?.visiblePanes.orEmpty()
+    val canGoBack = showsApps || pane.backStack.isNotEmpty() || (pane.currentPath != pane.rootPath && pane.rootPath.isNotEmpty())
     val canGoForward = pane.forwardStack.isNotEmpty()
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -530,12 +534,13 @@ private fun SinglePanePage(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .clickable(enabled = storageRoots.size > 1) { showRootMenu = true }
+                        .clickable(enabled = (storageRoots.size > 1 || appsNavigation != null)) { showRootMenu = true }
                         .padding(horizontal = 6.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = pane.rootTitle.ifEmpty { "التخزين" },
+                        text = if (showsApps) stringResource(R.string.device_installed_apps)
+                            else pane.rootTitle.ifEmpty { stringResource(R.string.internal_storage) },
                         fontFamily = NotoSansArabicFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 12.5.sp,
@@ -543,7 +548,7 @@ private fun SinglePanePage(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (storageRoots.size > 1) {
+                    if ((storageRoots.size > 1 || appsNavigation != null)) {
                         Icon(
                             imageVector = Icons.Rounded.ArrowDropDown,
                             contentDescription = "تبديل وحدة التخزين",
@@ -553,21 +558,13 @@ private fun SinglePanePage(
                     }
                 }
                 DropdownMenu(expanded = showRootMenu, onDismissRequest = { showRootMenu = false }) {
-                    storageRoots.forEach { root ->
-                        DropdownMenuItem(
-                            text = { Text(root.title, fontFamily = NotoSansArabicFontFamily) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = if (root.isRemovable) Icons.Rounded.SdStorage else Icons.Rounded.Smartphone,
-                                    contentDescription = null,
-                                )
-                            },
-                            onClick = {
-                                showRootMenu = false
-                                onSwitchRoot(root)
-                            },
-                        )
-                    }
+                    DeviceStorageMenuContent(
+                        roots = storageRoots,
+                        onRoot = { root -> showRootMenu = false; onSwitchRoot(root) },
+                        onApps = appsNavigation?.let { navigation ->
+                            { showRootMenu = false; navigation.open(pane.id) }
+                        },
+                    )
                 }
             }
 
@@ -595,6 +592,19 @@ private fun SinglePanePage(
                     modifier = Modifier.size(19.dp),
                 )
             }
+        }
+
+        if (showsApps) {
+            BreadcrumbBar(
+                rootTitle = stringResource(R.string.device_installed_apps),
+                rootPath = "",
+                currentPath = "",
+                onNavigatePath = {},
+                canGoBack = true,
+                onNavigateBack = { onNavigateBack() },
+            )
+            Box(Modifier.weight(1f)) { appsNavigation?.content?.invoke(pane.id) }
+            return@Column
         }
 
         BreadcrumbBar(
@@ -978,7 +988,9 @@ private fun DualSinglePaneColumn(
     val appColors = LocalAppColors.current
     val skySurfaceStyle = LocalSkySurfaceStyle.current
     var showRootMenu by remember { mutableStateOf(false) }
-    val canGoBack = pane.backStack.isNotEmpty() || (pane.currentPath != pane.rootPath && pane.rootPath.isNotEmpty())
+    val appsNavigation = LocalInstalledAppsNavigation.current
+    val showsApps = pane.id in appsNavigation?.visiblePanes.orEmpty()
+    val canGoBack = showsApps || pane.backStack.isNotEmpty() || (pane.currentPath != pane.rootPath && pane.rootPath.isNotEmpty())
     val canGoForward = pane.forwardStack.isNotEmpty()
 
     Column(
@@ -1009,7 +1021,8 @@ private fun DualSinglePaneColumn(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = pane.rootTitle.ifEmpty { "التخزين" },
+                        text = if (showsApps) stringResource(R.string.device_installed_apps)
+                            else pane.rootTitle.ifEmpty { stringResource(R.string.internal_storage) },
                         fontFamily = NotoSansArabicFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 11.5.sp,
@@ -1026,15 +1039,13 @@ private fun DualSinglePaneColumn(
                     )
                 }
                 DropdownMenu(expanded = showRootMenu, onDismissRequest = { showRootMenu = false }) {
-                    storageRoots.forEach { root ->
-                        DropdownMenuItem(
-                            text = { Text(root.title, fontFamily = NotoSansArabicFontFamily) },
-                            onClick = {
-                                showRootMenu = false
-                                onSwitchRoot(root)
-                            },
-                        )
-                    }
+                    DeviceStorageMenuContent(
+                        roots = storageRoots,
+                        onRoot = { root -> showRootMenu = false; onSwitchRoot(root) },
+                        onApps = appsNavigation?.let { navigation ->
+                            { showRootMenu = false; navigation.open(pane.id) }
+                        },
+                    )
                 }
             }
 
@@ -1069,6 +1080,19 @@ private fun DualSinglePaneColumn(
                     modifier = Modifier.size(16.dp),
                 )
             }
+        }
+
+        if (showsApps) {
+            BreadcrumbBar(
+                rootTitle = stringResource(R.string.device_installed_apps),
+                rootPath = "",
+                currentPath = "",
+                onNavigatePath = {},
+                canGoBack = true,
+                onNavigateBack = { onNavigateBack() },
+            )
+            Box(Modifier.weight(1f)) { appsNavigation?.content?.invoke(pane.id) }
+            return@Column
         }
 
         BreadcrumbBar(

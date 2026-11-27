@@ -28,7 +28,7 @@ class AppManagerRepository(
 
     fun getDefaultExportDir(): File = fileRepository.getDefaultExportDir()
 
-    suspend fun loadInstalledApps(): Pair<List<InstalledAppInfo>, List<InstalledAppInfo>> =
+    suspend fun loadUserApps(): List<InstalledAppInfo> =
         withContext(Dispatchers.IO) {
             val pm = context.packageManager
             val apps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -39,12 +39,12 @@ class AppManagerRepository(
             }
 
             val userApps = mutableListOf<InstalledAppInfo>()
-            val systemApps = mutableListOf<InstalledAppInfo>()
 
             for (appInfo in apps) {
+                coroutineContext.ensureActive()
+                if (appInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0) continue
                 val rawSourceDir = appInfo.sourceDir ?: appInfo.publicSourceDir ?: continue
                 val pkgInfo = getPackageInfoCompat(pm, appInfo.packageName) ?: continue
-                val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
                 val label = runCatching { appInfo.loadLabel(pm).toString() }
                     .getOrNull()
                     ?.takeIf { it.isNotBlank() }
@@ -75,16 +75,16 @@ class AppManagerRepository(
                     sourceDir = rawSourceDir,
                     splitSourceDirs = splits,
                     sizeBytes = totalSize,
-                    isSystemApp = isSystem,
+                    isSystemApp = false,
                     lastUpdateTime = pkgInfo.lastUpdateTime,
                     firstInstallTime = pkgInfo.firstInstallTime,
                     isLaunchable = launchable,
                 )
-                if (isSystem) systemApps.add(item) else userApps.add(item)
+                userApps.add(item)
             }
 
             val comparator = compareBy<InstalledAppInfo> { it.appName.lowercase(Locale.ROOT) }
-            userApps.sortedWith(comparator) to systemApps.sortedWith(comparator)
+            userApps.sortedWith(comparator)
         }
 
     suspend fun scanSavedApks(extraDirs: List<File> = emptyList()): List<SavedApkItem> =
@@ -113,12 +113,13 @@ class AppManagerRepository(
         app: InstalledAppInfo,
         targetDir: File? = null,
         isCancelled: () -> Boolean = { false },
+        requireExistingDestination: Boolean = false,
         onProgress: (bytesCopied: Long, totalBytes: Long) -> Unit = { _, _ -> },
     ): Result<File> = withContext(Dispatchers.IO) {
         var tempFile: File? = null
         try {
             val destDir = targetDir ?: fileRepository.getDefaultExportDir()
-            if (!destDir.exists() && !destDir.mkdirs()) {
+            if (!destDir.exists() && (requireExistingDestination || !destDir.mkdirs())) {
                 throw IllegalStateException("تعذر إنشاء مجلد التصدير المحدد: ${destDir.absolutePath}")
             }
             if (!destDir.isDirectory || !destDir.canWrite()) {

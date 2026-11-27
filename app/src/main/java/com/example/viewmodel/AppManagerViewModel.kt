@@ -13,6 +13,8 @@ import com.example.model.OperationStatus
 import com.example.model.SavedApkItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -30,12 +32,7 @@ enum class AppSortOption(val labelAr: String) {
     UPDATED("آخر تحديث"),
 }
 
-enum class AppFilterTab(val index: Int) {
-    USER(0),
-    SYSTEM(1),
-    ALL(2),
-    SAVED_APKS(3),
-}
+internal const val SAVED_APKS_TAB = 3
 
 class AppManagerViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -45,16 +42,13 @@ class AppManagerViewModel(application: Application) : AndroidViewModel(applicati
     private val _userApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
     val userApps: StateFlow<List<InstalledAppInfo>> = _userApps.asStateFlow()
 
-    private val _systemApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
-    val systemApps: StateFlow<List<InstalledAppInfo>> = _systemApps.asStateFlow()
-
     private val _savedApks = MutableStateFlow<List<SavedApkItem>>(emptyList())
     val savedApks: StateFlow<List<SavedApkItem>> = _savedApks.asStateFlow()
 
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
-    private val _selectedTab = MutableStateFlow(AppFilterTab.USER.index)
+    private val _selectedTab = MutableStateFlow(0)
     val selectedTab: StateFlow<Int> = _selectedTab.asStateFlow()
 
     private val _searchQuery = MutableStateFlow("")
@@ -78,6 +72,7 @@ class AppManagerViewModel(application: Application) : AndroidViewModel(applicati
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
+    private var loadJob: Job? = null
     private var exportJob: Job? = null
     @Volatile
     private var exportCancelRequested = false
@@ -87,20 +82,20 @@ class AppManagerViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun loadAppsAndApks() {
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             _isLoading.value = true
-            val (users, system) = appRepository.loadInstalledApps()
+            val users = appRepository.loadUserApps()
             val extraDir = File(_exportDirectoryPath.value)
             val apks = appRepository.scanSavedApks(listOf(extraDir))
             _userApps.value = users
-            _systemApps.value = system
             _savedApks.value = apks
             _isLoading.value = false
         }
     }
 
     fun setTab(tab: Int) {
-        _selectedTab.value = tab
+        _selectedTab.value = if (tab == SAVED_APKS_TAB) tab else 0
         _selectedPackages.value = emptySet()
     }
 
@@ -153,11 +148,11 @@ class AppManagerViewModel(application: Application) : AndroidViewModel(applicati
 
     fun cancelExport() {
         exportCancelRequested = true
-        exportJob?.cancel()
+
     }
 
     fun exportApk(app: InstalledAppInfo, onExported: (String) -> Unit = {}) {
-        exportAppsInternal(listOf(app)) { paths ->
+        exportAppsInternal(listOf(app), _exportDirectoryPath.value, false) { paths ->
             paths.firstOrNull()?.let(onExported)
         }
     }
@@ -165,25 +160,42 @@ class AppManagerViewModel(application: Application) : AndroidViewModel(applicati
     fun exportSelectedApks(onExportedPaths: (List<String>) -> Unit = {}) {
         val selected = _selectedPackages.value
         if (selected.isEmpty()) return
-        val allApps = (_userApps.value + _systemApps.value).distinctBy { it.packageName }
-        val targets = allApps.filter { selected.contains(it.packageName) }
+        val targets = _userApps.value.filter { selected.contains(it.packageName) }
         if (targets.isEmpty()) return
         _selectedPackages.value = emptySet()
-        exportAppsInternal(targets, onExportedPaths)
+        exportAppsInternal(targets, _exportDirectoryPath.value, false, onExportedPaths)
+    }
+
+    fun exportLocally(
+        targets: List<InstalledAppInfo>,
+        destination: String,
+        onExportedPaths: (List<String>) -> Unit,
+    ) {
+        exportAppsInternal(targets, destination, true, onExportedPaths)
     }
 
     private fun exportAppsInternal(
         targets: List<InstalledAppInfo>,
+        destination: String,
+        requireExistingDestination: Boolean,
         onExportedPaths: (List<String>) -> Unit,
     ) {
+        if (targets.isEmpty()) return
         if (exportJob?.isActive == true) {
             _messages.tryEmit("توجد عملية تصدير جارية بالفعل")
             return
         }
-        val destDir = File(_exportDirectoryPath.value)
+        val destDir = File(destination)
         exportCancelRequested = false
 
         exportJob = viewModelScope.launch {
+            if (requireExistingDestination && !withContext(Dispatchers.IO) {
+                    destDir.isAbsolute && destDir.isDirectory && destDir.canWrite()
+                }
+            ) {
+                _messages.tryEmit(getApplication<Application>().getString(com.example.R.string.device_destination_unavailable))
+                return@launch
+            }
             val exportedItems = mutableListOf<FileItem>()
             val failedNames = mutableListOf<String>()
             var lastError: String? = null
@@ -205,6 +217,7 @@ class AppManagerViewModel(application: Application) : AndroidViewModel(applicati
                     val result = appRepository.exportApk(
                         app = app,
                         targetDir = destDir,
+                        requireExistingDestination = requireExistingDestination,
                         isCancelled = { exportCancelRequested },
                         onProgress = { copied, total ->
                             _exportProgress.value = ApkExportProgress(
@@ -229,9 +242,10 @@ class AppManagerViewModel(application: Application) : AndroidViewModel(applicati
                 cancelled = true
             } finally {
                 _exportProgress.value = null
-                exportCancelRequested = false
             }
 
+            cancelled = cancelled || exportCancelRequested
+            exportCancelRequested = false
             if (exportedItems.isNotEmpty()) {
                 onExportedPaths(exportedItems.map { it.path })
                 _savedApks.value = appRepository.scanSavedApks(listOf(destDir))
@@ -280,17 +294,10 @@ class AppManagerViewModel(application: Application) : AndroidViewModel(applicati
     companion object {
         fun filterAndSortApps(
             userApps: List<InstalledAppInfo>,
-            systemApps: List<InstalledAppInfo>,
-            selectedTab: Int,
             searchQuery: String,
             sortOption: AppSortOption,
         ): List<InstalledAppInfo> {
-            val base = when (selectedTab) {
-                AppFilterTab.USER.index -> userApps
-                AppFilterTab.SYSTEM.index -> systemApps
-                AppFilterTab.ALL.index -> (userApps + systemApps).distinctBy { it.packageName }
-                else -> emptyList()
-            }
+            val base = userApps.filterNot { it.isSystemApp }
             val q = searchQuery.trim().lowercase(Locale.ROOT)
             val filtered = if (q.isEmpty()) base else {
                 base.filter {

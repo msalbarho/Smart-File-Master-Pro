@@ -1,6 +1,9 @@
 package com.example.ui
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -71,6 +74,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -125,6 +129,10 @@ import com.example.ui.components.RenameItemDialog
 import com.example.ui.components.SortOptionsDialog
 import com.example.ui.components.TextInputDialog
 import com.example.ui.screens.AppManagerScreen
+import com.example.ui.screens.DeviceStorageMenuContent
+import com.example.ui.screens.InstalledApplicationsPane
+import com.example.ui.screens.InstalledAppsNavigation
+import com.example.ui.screens.LocalInstalledAppsNavigation
 import com.example.ui.screens.ExplorerScreen
 import com.example.ui.screens.FavoritesScreen
 import com.example.ui.screens.FolderTreeScreen
@@ -181,7 +189,9 @@ fun FileManagerApp(
     val context = LocalContext.current
     val settings by explorerViewModel.settings.collectAsStateWithLifecycle()
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    val language = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language
+    val direction = if (language == "en") LayoutDirection.Ltr else LayoutDirection.Rtl
+    CompositionLocalProvider(LocalLayoutDirection provides direction) {
         SmartFileMasterTheme(
             themeMode = settings.themeMode,
             dynamicSkyEnabled = settings.dynamicSkyEnabled,
@@ -195,6 +205,11 @@ fun FileManagerApp(
             val scope = rememberCoroutineScope()
 
             val storageRoots by explorerViewModel.storageRoots.collectAsStateWithLifecycle()
+            val installedApplicationPanes by explorerViewModel.installedApplicationPanes.collectAsStateWithLifecycle()
+            val appExportProgress by appManagerViewModel.exportProgress.collectAsStateWithLifecycle()
+            val appExportResult by appManagerViewModel.lastExportResult.collectAsStateWithLifecycle()
+            val appPaneState = rememberSaveableStateHolder()
+            var localExport by remember { mutableStateOf(false) }
             val hasAllFilesAccess by explorerViewModel.hasAllFilesAccess.collectAsStateWithLifecycle()
             val displayMode by explorerViewModel.displayMode.collectAsStateWithLifecycle()
             val isDualPane = displayMode == ExplorerDisplayMode.DUAL_PANE
@@ -252,6 +267,13 @@ fun FileManagerApp(
                 appManagerViewModel.loadAppsAndApks()
             }
 
+            fun showExplorer() {
+                if (navController.currentDestination?.route == Routes.EXPLORER) return
+                if (!navController.popBackStack(Routes.EXPLORER, inclusive = false)) {
+                    navController.navigate(Routes.EXPLORER) { launchSingleTop = true }
+                }
+            }
+
             fun requestStorageAccess() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
@@ -276,10 +298,31 @@ fun FileManagerApp(
                 val observer = LifecycleEventObserver { _, event ->
                     if (event == Lifecycle.Event.ON_RESUME) {
                         explorerViewModel.refreshPermissionAndReload()
+                        treeViewModel.refreshTree()
                     }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)
                 onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
+            DisposableEffect(context) {
+                val storageEvents = IntentFilter().apply {
+                    addAction(Intent.ACTION_MEDIA_MOUNTED)
+                    addAction(Intent.ACTION_MEDIA_UNMOUNTED)
+                    addAction(Intent.ACTION_MEDIA_REMOVED)
+                    addAction(Intent.ACTION_MEDIA_BAD_REMOVAL)
+                    addDataScheme("file")
+                }
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(context: Context, intent: Intent) {
+                        explorerViewModel.refreshPermissionAndReload()
+                        treeViewModel.refreshTree()
+                    }
+                }
+                androidx.core.content.ContextCompat.registerReceiver(
+                    context, receiver, storageEvents, androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+                )
+                onDispose { context.unregisterReceiver(receiver) }
             }
 
             LaunchedEffect(Unit) {
@@ -407,30 +450,19 @@ fun FileManagerApp(
                             )
                         }
                         Spacer(modifier = Modifier.height(8.dp))
-                        storageRoots.forEach { root ->
-                            NavigationDrawerItem(
-                                label = { Text(root.title, fontFamily = NotoSansArabicFontFamily) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (root.isRemovable) Icons.Rounded.SdStorage else Icons.Rounded.Smartphone,
-                                        contentDescription = null,
-                                    )
-                                },
-                                selected = false,
-                                colors = NavigationDrawerItemDefaults.colors(
-                                    unselectedContainerColor = Color.Transparent,
-                                    unselectedTextColor = appColors.textPrimary,
-                                    unselectedIconColor = appColors.activeAccent,
-                                ),
-                                onClick = {
-                                    scope.launch { drawerState.close() }
-                                    explorerViewModel.switchStorageRoot(activePaneId, root)
-                                    navController.navigate(Routes.EXPLORER) {
-                                        popUpTo(Routes.EXPLORER) { inclusive = true }
-                                    }
-                                },
-                            )
-                        }
+                        DeviceStorageMenuContent(
+                            roots = storageRoots,
+                            onRoot = { root ->
+                                scope.launch { drawerState.close() }
+                                explorerViewModel.switchStorageRoot(activePaneId, root)
+                                showExplorer()
+                            },
+                            onApps = {
+                                scope.launch { drawerState.close() }
+                                explorerViewModel.openInstalledApplications(activePaneId)
+                                showExplorer()
+                            },
+                        )
                         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = appColors.divider)
                         NavigationDrawerItem(
                             label = {
@@ -444,9 +476,7 @@ fun FileManagerApp(
                             onClick = {
                                 scope.launch { drawerState.close() }
                                 explorerViewModel.toggleDualPane()
-                                navController.navigate(Routes.EXPLORER) {
-                                    popUpTo(Routes.EXPLORER) { inclusive = true }
-                                }
+                                showExplorer()
                             },
                         )
                     }
@@ -586,7 +616,12 @@ fun FileManagerApp(
                                         .fillMaxHeight(),
                                 ) {
                                     composable(Routes.EXPLORER) {
-                                        val activePane = if (activePaneId == PaneId.A) paneA else paneB
+                                        val showingApps = activePaneId in installedApplicationPanes
+                                        val filePane = if (activePaneId == PaneId.A) paneA else paneB
+                                        val activePane = if (showingApps) filePane.copy(
+                                            isSelectionMode = false, selectedPaths = emptySet(),
+                                            isSearchActive = false, searchQuery = "",
+                                        ) else filePane
                                         val hasBlockingOverlay = activeViewer != null ||
                                             drawerState.isOpen ||
                                             actionSheetTarget != null ||
@@ -618,6 +653,7 @@ fun FileManagerApp(
                                                     isDualPane = isDualPane,
                                                     onMenuClick = { scope.launch { drawerState.open() } },
                                                     onSearchToggle = { explorerViewModel.toggleSearch(activePaneId) },
+                                                    showSearch = !showingApps,
                                                     onSearchQueryChange = { explorerViewModel.updateSearchQuery(it, activePaneId) },
                                                     onDualPaneToggle = { explorerViewModel.toggleDualPane() },
                                                     onMoreClick = { showExplorerOverflow = true },
@@ -631,6 +667,7 @@ fun FileManagerApp(
                                                     expanded = showExplorerOverflow,
                                                     onDismissRequest = { showExplorerOverflow = false },
                                                 ) {
+                                                    if (!showingApps) {
                                                     DropdownMenuItem(
                                                         text = { Text(stringResource(R.string.action_new_folder), fontFamily = NotoSansArabicFontFamily) },
                                                         leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
@@ -666,6 +703,7 @@ fun FileManagerApp(
                                                             explorerViewModel.togglePaneViewMode(activePaneId)
                                                         },
                                                     )
+                                                    }
                                                     DropdownMenuItem(
                                                         text = {
                                                             Text(
@@ -683,7 +721,8 @@ fun FileManagerApp(
                                                         leadingIcon = { Icon(Icons.Rounded.Refresh, null) },
                                                         onClick = {
                                                             showExplorerOverflow = false
-                                                            explorerViewModel.reloadPane(activePaneId)
+                                                            if (showingApps) appManagerViewModel.loadAppsAndApks()
+                                                            else explorerViewModel.refreshPermissionAndReload()
                                                         },
                                                     )
                                                 }
@@ -769,111 +808,146 @@ fun FileManagerApp(
                                                 }
                                             }
 
-                                            ExplorerScreen(
-                                                displayMode = displayMode,
-                                                activePaneId = activePaneId,
-                                                maximizedPane = maximizedPane,
-                                                paneOrder = paneOrder,
-                                                splitFraction = splitFraction,
-                                                paneA = paneA,
-                                                paneB = paneB,
-                                                storageRoots = storageRoots,
-                                                hasAllFilesAccess = hasAllFilesAccess,
-                                                clipboardState = clipboardState,
-                                                hasBlockingOverlay = hasBlockingOverlay,
-                                                onRequestAllFilesAccess = ::requestStorageAccess,
-                                                onActivatePane = { explorerViewModel.setActivePane(it) },
-                                                onSwitchSinglePane = { explorerViewModel.switchSinglePaneTo(it) },
-                                                onRestoreDualPane = { explorerViewModel.restoreDualPane() },
-                                                onSwapPanes = { explorerViewModel.swapPanes() },
-                                                onToggleMaximize = { explorerViewModel.toggleMaximizePane(it) },
-                                                onSplitFractionChange = { frac, persist ->
-                                                    explorerViewModel.updateSplitFraction(frac, persist)
-                                                },
-                                                onSwitchRoot = { pId, root -> explorerViewModel.switchStorageRoot(pId, root) },
-                                                onNavigateBreadcrumb = { pId, path -> explorerViewModel.navigateToBreadcrumb(pId, path) },
-                                                onNavigateBack = { pId -> explorerViewModel.navigateBack(pId) },
-                                                onNavigateForward = { pId -> explorerViewModel.navigateForward(pId) },
-                                                onScrollPositionChanged = { pId, idx, off ->
-                                                    explorerViewModel.updateScrollPosition(pId, idx, off)
-                                                },
-                                                onTogglePaneViewMode = { pId -> explorerViewModel.togglePaneViewMode(pId) },
-                                                onOpenPaneSort = { pId -> sortTargetPaneId = pId },
-                                                onItemClick = { pId, item ->
-                                                    val pane = explorerViewModel.getPane(pId)
-                                                    if (pane.isSelectionMode) {
-                                                        explorerViewModel.toggleSelection(pId, item.path)
-                                                    } else {
-                                                        openFileItem(pId, item)
+                                            val appsNavigation = InstalledAppsNavigation(
+                                                visiblePanes = installedApplicationPanes,
+                                                open = explorerViewModel::openInstalledApplications,
+                                                content = { paneId ->
+                                                    val opposite = if (paneId == PaneId.A) PaneId.B else PaneId.A
+                                                    val oppositePath = (if (opposite == PaneId.A) paneA else paneB)
+                                                        .currentPath.takeIf { opposite !in installedApplicationPanes && it.isNotBlank() }
+                                                    val installedUsers by appManagerViewModel.userApps.collectAsStateWithLifecycle()
+                                                    val installedLoading by appManagerViewModel.isLoading.collectAsStateWithLifecycle()
+                                                    appPaneState.SaveableStateProvider(paneId.name) {
+                                                        InstalledApplicationsPane(
+                                                            paneId = paneId,
+                                                            userApps = installedUsers,
+                                                            loading = installedLoading,
+                                                            oppositePath = oppositePath,
+                                                            roots = storageRoots,
+                                                            onActivate = { explorerViewModel.setActivePane(paneId) },
+                                                            onListFolders = { path ->
+                                                                explorerViewModel.fileRepository.listDirectoryFoldersOnly(
+                                                                    path, settings.showHiddenFiles,
+                                                                )
+                                                            },
+                                                            onExport = { apps, destination ->
+                                                                localExport = true
+                                                                appManagerViewModel.dismissExportResult()
+                                                                appManagerViewModel.exportLocally(apps, destination) { paths ->
+                                                                    explorerViewModel.refreshAffectedPanes(destination, *paths.toTypedArray())
+                                                                }
+                                                            },
+                                                        )
                                                     }
                                                 },
-                                                onItemLongClick = { pId, item ->
-                                                    explorerViewModel.enterSelectionMode(pId, item.path)
-                                                },
-                                                onItemMoreClick = { pId, item ->
-                                                    actionSheetTarget = pId to item
-                                                },
-                                                onPasteClipboard = { explorerViewModel.pasteClipboard(it) },
-                                                onClearClipboard = { explorerViewModel.clearClipboard() },
-                                                onDualCopy = { explorerViewModel.copyToOppositePane(activePaneId) },
-                                                onDualMove = { explorerViewModel.requestMoveToOppositePane(activePaneId) },
-                                                onDualDelete = {
-                                                    val paths = activePane.selectedPaths.toList()
-                                                    if (paths.isEmpty()) {
-                                                        scope.launch { snackbarHostState.showSnackbar("حدد عناصر للحذف") }
-                                                    } else if (settings.confirmBeforeDelete) {
-                                                        deleteTargets = activePaneId to paths
-                                                    } else {
-                                                        explorerViewModel.deletePaths(activePaneId, paths)
-                                                    }
-                                                },
-                                                onDualRename = {
-                                                    val path = activePane.selectedPaths.firstOrNull()
-                                                    val item = activePane.items.find { it.path == path }
-                                                    if (item != null) {
-                                                        renameTarget = activePaneId to item
-                                                    } else {
-                                                        scope.launch { snackbarHostState.showSnackbar("حدد عنصراً واحداً لإعادة التسمية") }
-                                                    }
-                                                },
-                                                onDualToggleSelect = {
-                                                    if (activePane.isSelectionMode) {
-                                                        explorerViewModel.clearSelection(activePaneId)
-                                                    } else {
-                                                        explorerViewModel.enterSelectionMode(activePaneId)
-                                                    }
-                                                },
-                                                onDualMore = { showExplorerOverflow = true },
-                                                onSingleSelectionDelete = {
-                                                    val paths = activePane.selectedPaths.toList()
-                                                    if (paths.isEmpty()) {
-                                                        scope.launch { snackbarHostState.showSnackbar("حدد عناصر للحذف") }
-                                                    } else if (settings.confirmBeforeDelete) {
-                                                        deleteTargets = activePaneId to paths
-                                                    } else {
-                                                        explorerViewModel.deletePaths(activePaneId, paths)
-                                                    }
-                                                },
-                                                onSingleSelectionCopy = {
-                                                    explorerViewModel.setClipboard(
-                                                        activePane.selectedPaths.toList(),
-                                                        isMove = false,
-                                                        paneId = activePaneId,
-                                                    )
-                                                },
-                                                onSingleSelectionMove = {
-                                                    explorerViewModel.setClipboard(
-                                                        activePane.selectedPaths.toList(),
-                                                        isMove = true,
-                                                        paneId = activePaneId,
-                                                    )
-                                                },
-                                                onSingleSelectionShare = {
-                                                    val files = activePane.selectedPaths.map { File(it) }.filter { it.isFile }
-                                                    FileFormatters.shareFiles(context, files)
-                                                },
-                                                onSingleSelectionMore = { showSelectionOverflow = true },
                                             )
+                                            CompositionLocalProvider(LocalInstalledAppsNavigation provides appsNavigation) {
+                                                ExplorerScreen(
+                                                    displayMode = displayMode,
+                                                    activePaneId = activePaneId,
+                                                    maximizedPane = maximizedPane,
+                                                    paneOrder = paneOrder,
+                                                    splitFraction = splitFraction,
+                                                    paneA = paneA,
+                                                    paneB = paneB,
+                                                    storageRoots = storageRoots,
+                                                    hasAllFilesAccess = hasAllFilesAccess,
+                                                    clipboardState = clipboardState,
+                                                    hasBlockingOverlay = hasBlockingOverlay,
+                                                    onRequestAllFilesAccess = ::requestStorageAccess,
+                                                    onActivatePane = { explorerViewModel.setActivePane(it) },
+                                                    onSwitchSinglePane = { explorerViewModel.switchSinglePaneTo(it) },
+                                                    onRestoreDualPane = { explorerViewModel.restoreDualPane() },
+                                                    onSwapPanes = { explorerViewModel.swapPanes() },
+                                                    onToggleMaximize = { explorerViewModel.toggleMaximizePane(it) },
+                                                    onSplitFractionChange = { frac, persist ->
+                                                        explorerViewModel.updateSplitFraction(frac, persist)
+                                                    },
+                                                    onSwitchRoot = { pId, root -> explorerViewModel.switchStorageRoot(pId, root) },
+                                                    onNavigateBreadcrumb = { pId, path -> explorerViewModel.navigateToBreadcrumb(pId, path) },
+                                                    onNavigateBack = { pId -> explorerViewModel.navigateBack(pId) },
+                                                    onNavigateForward = { pId -> explorerViewModel.navigateForward(pId) },
+                                                    onScrollPositionChanged = { pId, idx, off ->
+                                                        explorerViewModel.updateScrollPosition(pId, idx, off)
+                                                    },
+                                                    onTogglePaneViewMode = { pId -> explorerViewModel.togglePaneViewMode(pId) },
+                                                    onOpenPaneSort = { pId -> sortTargetPaneId = pId },
+                                                    onItemClick = { pId, item ->
+                                                        val pane = explorerViewModel.getPane(pId)
+                                                        if (pane.isSelectionMode) {
+                                                            explorerViewModel.toggleSelection(pId, item.path)
+                                                        } else {
+                                                            openFileItem(pId, item)
+                                                        }
+                                                    },
+                                                    onItemLongClick = { pId, item ->
+                                                        explorerViewModel.enterSelectionMode(pId, item.path)
+                                                    },
+                                                    onItemMoreClick = { pId, item ->
+                                                        actionSheetTarget = pId to item
+                                                    },
+                                                    onPasteClipboard = { explorerViewModel.pasteClipboard(it) },
+                                                    onClearClipboard = { explorerViewModel.clearClipboard() },
+                                                    onDualCopy = { explorerViewModel.copyToOppositePane(activePaneId) },
+                                                    onDualMove = { explorerViewModel.requestMoveToOppositePane(activePaneId) },
+                                                    onDualDelete = {
+                                                        val paths = activePane.selectedPaths.toList()
+                                                        if (paths.isEmpty()) {
+                                                            scope.launch { snackbarHostState.showSnackbar("حدد عناصر للحذف") }
+                                                        } else if (settings.confirmBeforeDelete) {
+                                                            deleteTargets = activePaneId to paths
+                                                        } else {
+                                                            explorerViewModel.deletePaths(activePaneId, paths)
+                                                        }
+                                                    },
+                                                    onDualRename = {
+                                                        val path = activePane.selectedPaths.firstOrNull()
+                                                        val item = activePane.items.find { it.path == path }
+                                                        if (item != null) {
+                                                            renameTarget = activePaneId to item
+                                                        } else {
+                                                            scope.launch { snackbarHostState.showSnackbar("حدد عنصراً واحداً لإعادة التسمية") }
+                                                        }
+                                                    },
+                                                    onDualToggleSelect = {
+                                                        if (activePane.isSelectionMode) {
+                                                            explorerViewModel.clearSelection(activePaneId)
+                                                        } else {
+                                                            explorerViewModel.enterSelectionMode(activePaneId)
+                                                        }
+                                                    },
+                                                    onDualMore = { showExplorerOverflow = true },
+                                                    onSingleSelectionDelete = {
+                                                        val paths = activePane.selectedPaths.toList()
+                                                        if (paths.isEmpty()) {
+                                                            scope.launch { snackbarHostState.showSnackbar("حدد عناصر للحذف") }
+                                                        } else if (settings.confirmBeforeDelete) {
+                                                            deleteTargets = activePaneId to paths
+                                                        } else {
+                                                            explorerViewModel.deletePaths(activePaneId, paths)
+                                                        }
+                                                    },
+                                                    onSingleSelectionCopy = {
+                                                        explorerViewModel.setClipboard(
+                                                            activePane.selectedPaths.toList(),
+                                                            isMove = false,
+                                                            paneId = activePaneId,
+                                                        )
+                                                    },
+                                                    onSingleSelectionMove = {
+                                                        explorerViewModel.setClipboard(
+                                                            activePane.selectedPaths.toList(),
+                                                            isMove = true,
+                                                            paneId = activePaneId,
+                                                        )
+                                                    },
+                                                    onSingleSelectionShare = {
+                                                        val files = activePane.selectedPaths.map { File(it) }.filter { it.isFile }
+                                                        FileFormatters.shareFiles(context, files)
+                                                    },
+                                                    onSingleSelectionMore = { showSelectionOverflow = true },
+                                                )
+                                            }
                                         }
                                     }
 
@@ -881,7 +955,14 @@ fun FileManagerApp(
                                         val treeRoots by treeViewModel.storageRoots.collectAsStateWithLifecycle()
                                         val nodesByRoot by treeViewModel.nodesByRoot.collectAsStateWithLifecycle()
                                         val expandedRoots by treeViewModel.expandedRoots.collectAsStateWithLifecycle()
-                                        val selectedTreePath by treeViewModel.selectedPath.collectAsStateWithLifecycle()
+                                        val selectedTreePath = (if (activePaneId == PaneId.A) paneA else paneB)
+                                            .currentPath.takeUnless { activePaneId in installedApplicationPanes }
+                                        LaunchedEffect(selectedTreePath) {
+                                            treeViewModel.revealFolder(selectedTreePath)
+                                        }
+                                        LaunchedEffect(settings.showHiddenFiles) {
+                                            treeViewModel.refreshTree()
+                                        }
 
                                         FolderTreeScreen(
                                             storageRoots = treeRoots,
@@ -891,25 +972,23 @@ fun FileManagerApp(
                                             onToggleRootExpand = { treeViewModel.toggleRootExpand(it) },
                                             onToggleFolderExpand = { r, f -> treeViewModel.toggleFolderExpand(r, f) },
                                             onSelectFolder = { path ->
-                                                treeViewModel.selectFolder(path)
                                                 explorerViewModel.openDirectory(activePaneId, path)
-                                                navController.navigate(Routes.EXPLORER) {
-                                                    popUpTo(Routes.EXPLORER) { inclusive = true }
-                                                }
+                                                showExplorer()
                                             },
                                             onOpenInExplorer = { path ->
                                                 explorerViewModel.openDirectory(activePaneId, path)
-                                                navController.navigate(Routes.EXPLORER) {
-                                                    popUpTo(Routes.EXPLORER) { inclusive = true }
-                                                }
+                                                showExplorer()
                                             },
                                             onRefresh = { treeViewModel.refreshTree() },
+                                            onInstalledApps = {
+                                                explorerViewModel.openInstalledApplications(activePaneId)
+                                                showExplorer()
+                                            },
                                         )
                                     }
 
                                     composable(Routes.APPS) {
                                         val userApps by appManagerViewModel.userApps.collectAsStateWithLifecycle()
-                                        val systemApps by appManagerViewModel.systemApps.collectAsStateWithLifecycle()
                                         val savedApks by appManagerViewModel.savedApks.collectAsStateWithLifecycle()
                                         val isLoading by appManagerViewModel.isLoading.collectAsStateWithLifecycle()
                                         val selectedTab by appManagerViewModel.selectedTab.collectAsStateWithLifecycle()
@@ -922,7 +1001,6 @@ fun FileManagerApp(
 
                                         AppManagerScreen(
                                             userApps = userApps,
-                                            systemApps = systemApps,
                                             savedApks = savedApks,
                                             isLoading = isLoading,
                                             selectedTab = selectedTab,
@@ -930,8 +1008,8 @@ fun FileManagerApp(
                                             sortOption = sortOption,
                                             selectedPackages = selectedPackages,
                                             exportDirectoryPath = exportDirectoryPath,
-                                            exportProgress = exportProgress,
-                                            lastExportResult = lastExportResult,
+                                            exportProgress = exportProgress.takeUnless { localExport },
+                                            lastExportResult = lastExportResult.takeUnless { localExport },
                                             storageRoots = storageRoots,
                                             paneAPath = paneA.currentPath,
                                             paneBPath = paneB.currentPath,
@@ -953,11 +1031,13 @@ fun FileManagerApp(
                                                 appManagerViewModel.resetDefaultExportDirectory()
                                             },
                                             onExportApk = { app ->
+                                                localExport = false
                                                 appManagerViewModel.exportApk(app) { exportedPath ->
                                                     explorerViewModel.refreshAffectedPanes(exportedPath)
                                                 }
                                             },
                                             onExportSelectedApks = {
+                                                localExport = false
                                                 appManagerViewModel.exportSelectedApks { exportedPaths ->
                                                     explorerViewModel.refreshAffectedPanes(*exportedPaths.toTypedArray())
                                                 }
@@ -981,18 +1061,14 @@ fun FileManagerApp(
                                             onOpenItem = { item ->
                                                 if (item.isDirectory) {
                                                     explorerViewModel.openDirectory(activePaneId, item.path)
-                                                    navController.navigate(Routes.EXPLORER) {
-                                                        popUpTo(Routes.EXPLORER) { inclusive = true }
-                                                    }
+                                                    showExplorer()
                                                 } else {
                                                     openFileItem(activePaneId, item)
                                                 }
                                             },
                                             onOpenStorageRoot = { root ->
                                                 explorerViewModel.switchStorageRoot(activePaneId, root)
-                                                navController.navigate(Routes.EXPLORER) {
-                                                    popUpTo(Routes.EXPLORER) { inclusive = true }
-                                                }
+                                                showExplorer()
                                             },
                                             onRemoveFavorite = { explorerViewModel.toggleFavorite(it) },
                                         )
@@ -1171,8 +1247,8 @@ fun FileManagerApp(
                 val sourcePath = (if (sourcePaneId == PaneId.A) paneA else paneB).currentPath
                 val oppositePath = (if (oppositePaneId == PaneId.A) paneA else paneB).currentPath
                 val destinations = buildList {
-                    if (sourcePath.isNotBlank()) add(ArchiveDestination("اللوحة ${sourcePaneId.name}", sourcePath))
-                    if (isDualPane && oppositePath.isNotBlank()) add(ArchiveDestination("اللوحة ${oppositePaneId.name}", oppositePath))
+                    if (sourcePaneId !in installedApplicationPanes && sourcePath.isNotBlank()) add(ArchiveDestination("اللوحة ${sourcePaneId.name}", sourcePath))
+                    if (isDualPane && oppositePaneId !in installedApplicationPanes && oppositePath.isNotBlank()) add(ArchiveDestination("اللوحة ${oppositePaneId.name}", oppositePath))
                 }
                 ArchiveBrowserDialog(
                     archiveName = File(archivePath).name,
@@ -1202,6 +1278,36 @@ fun FileManagerApp(
                     onDismiss = { deleteTargets = null },
                     onConfirm = { explorerViewModel.deletePaths(paneId, paths) },
                 )
+            }
+
+            if (localExport) {
+                appExportProgress?.let { progress ->
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = {},
+                        title = { Text(stringResource(R.string.device_app_exporting,
+                            progress.currentAppName, progress.currentIndex, progress.totalApps)) },
+                        text = { androidx.compose.material3.LinearProgressIndicator(progress = { progress.fraction }) },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(onClick = appManagerViewModel::cancelExport) {
+                                Text(stringResource(R.string.action_cancel))
+                            }
+                        },
+                    )
+                }
+                appExportResult?.let { result ->
+                    val message = stringResource(R.string.device_app_export_done, result.exportedFiles.size)
+                    val cancelledMessage = stringResource(R.string.action_cancel)
+                    LaunchedEffect(result) {
+                        appManagerViewModel.dismissExportResult()
+                        localExport = false
+                        val details = listOfNotNull(
+                            message,
+                            result.failedApps.takeIf { it.isNotEmpty() }?.joinToString(),
+                            cancelledMessage.takeIf { result.wasCancelled },
+                        )
+                        snackbarHostState.showSnackbar(details.joinToString(" · "))
+                    }
+                }
             }
 
             operationProgress?.let { progress ->

@@ -56,13 +56,15 @@ class FileRepository(
         val seenPaths = mutableSetOf<String>()
 
         val primary = Environment.getExternalStorageDirectory()
-        if (primary != null && primary.exists()) {
+        if (primary != null) {
             val (total, avail) = readStatFs(primary.absolutePath)
             roots.add(
                 StorageRoot(
                     id = "internal",
-                    title = "التخزين الداخلي",
+                    title = context.getString(com.example.R.string.internal_storage),
                     path = primary.absolutePath,
+                    isAccessible = primary.isDirectory && primary.canRead(),
+                    isReadOnly = !primary.canWrite(),
                     totalBytes = total,
                     availableBytes = avail,
                     isRemovable = false,
@@ -76,17 +78,18 @@ class FileRepository(
             val sm = context.getSystemService(Context.STORAGE_SERVICE) as? StorageManager
             sm?.storageVolumes?.forEach { vol ->
                 val dir = vol.directory
-                if (dir != null && dir.exists() && seenPaths.add(dir.absolutePath)) {
-                    val (total, avail) = readStatFs(dir.absolutePath)
-                    val label = if (vol.isRemovable) {
-                        "بطاقة الذاكرة (SD)"
-                    } else {
-                        vol.getDescription(context) ?: "وحدة تخزين"
-                    }
+                if (dir != null && seenPaths.add(dir.absolutePath)) {
+                    val mounted = vol.state == Environment.MEDIA_MOUNTED ||
+                        vol.state == Environment.MEDIA_MOUNTED_READ_ONLY
+                    val (total, avail) = if (mounted) readStatFs(dir.absolutePath) else 0L to 0L
+                    // The system description is the only public label identifying the medium.
+                    val label = vol.getDescription(context)
                     roots.add(
                         StorageRoot(
                             id = "vol_${dir.name}",
                             title = label,
+                            isAccessible = mounted && dir.isDirectory && dir.canRead(),
+                            isReadOnly = vol.state == Environment.MEDIA_MOUNTED_READ_ONLY || !dir.canWrite(),
                             path = dir.absolutePath,
                             totalBytes = total,
                             availableBytes = avail,
@@ -104,7 +107,9 @@ class FileRepository(
                         roots.add(
                             StorageRoot(
                                 id = "sd_$idx",
-                                title = "بطاقة الذاكرة (SD)",
+                                title = context.getString(com.example.R.string.device_storage_removable),
+                                isAccessible = volumeRoot.canRead(),
+                                isReadOnly = !volumeRoot.canWrite(),
                                 path = volumeRoot.absolutePath,
                                 totalBytes = total,
                                 availableBytes = avail,
@@ -179,10 +184,11 @@ class FileRepository(
     ): List<FileItem> = withContext(Dispatchers.IO) {
         val dir = File(path)
         val children = dir.listFiles() ?: return@withContext emptyList()
+        val io = LocalFileIoAdapter()
         children
             .asSequence()
-            .filter { it.isDirectory && (showHidden || !it.isHidden) }
-            .map { it.toFileItem(showHidden) }
+            .filter { it.isDirectory && !io.isSymbolicLink(it) && (showHidden || (!it.isHidden && !it.name.startsWith("."))) }
+            .map { it.toFileItem(showHidden, countChildren = false) }
             .sortedBy { it.name.lowercase(Locale.ROOT) }
             .toList()
     }
@@ -316,10 +322,10 @@ class FileRepository(
 
     fun buildFileItem(file: File, showHidden: Boolean = false): FileItem = file.toFileItem(showHidden)
 
-    private fun File.toFileItem(showHidden: Boolean): FileItem {
+    private fun File.toFileItem(showHidden: Boolean, countChildren: Boolean = true): FileItem {
         val isDir = isDirectory
         val ext = if (isDir) "" else FileCategory.extractCompoundExtension(name)
-        val count = if (isDir) {
+        val count = if (isDir && countChildren) {
             listFiles()?.count { showHidden || !it.isHidden } ?: 0
         } else {
             0

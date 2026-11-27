@@ -8,6 +8,7 @@ import com.example.data.SettingsRepository
 import com.example.model.FileItem
 import com.example.model.StorageRoot
 import com.example.model.TreeNodeItem
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,60 +29,88 @@ class TreeViewModel(application: Application) : AndroidViewModel(application) {
     private val _expandedRoots = MutableStateFlow<Set<String>>(emptySet())
     val expandedRoots: StateFlow<Set<String>> = _expandedRoots.asStateFlow()
 
-    private val _selectedPath = MutableStateFlow<String?>(null)
-    val selectedPath: StateFlow<String?> = _selectedPath.asStateFlow()
-
     private val childrenCache = mutableMapOf<String, List<FileItem>>()
     private val expandedDirs = mutableSetOf<String>()
+    private val folderLoads = mutableMapOf<String, Job>()
+    private var refreshJob: Job? = null
+    private var visibleFolder: String? = null
 
     init {
         refreshTree()
     }
 
     fun refreshTree() {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        folderLoads.values.forEach { it.cancel() }
+        folderLoads.clear()
+        refreshJob = viewModelScope.launch {
             val roots = fileRepository.getStorageRoots()
             _storageRoots.value = roots
-            val showHidden = settingsRepository.settingsFlow.first().showHiddenFiles
             childrenCache.clear()
-
-            if (_expandedRoots.value.isEmpty() && roots.isNotEmpty()) {
-                _expandedRoots.value = roots.map { it.path }.toSet()
+            _nodesByRoot.value = emptyMap()
+            // Expanded nodes load on demand. Reopen the selected folder's ancestors on refresh.
+            expandedDirs.clear()
+            _expandedRoots.value = _expandedRoots.value.intersect(roots.map { it.path }.toSet())
+            val hidden = settingsRepository.settingsFlow.first().showHiddenFiles
+            for (root in roots.filter { it.isAccessible && it.path in _expandedRoots.value }) {
+                childrenCache[root.path] = fileRepository.listDirectoryFoldersOnly(root.path, hidden)
+                rebuildRoot(root.path)
             }
-
-            val updatedMap = mutableMapOf<String, List<TreeNodeItem>>()
-            for (root in roots) {
-                val topChildren = fileRepository.listDirectoryFoldersOnly(root.path, showHidden)
-                childrenCache[root.path] = topChildren
-                updatedMap[root.path] = buildVisibleList(root.path, depth = 0)
-            }
-            _nodesByRoot.value = updatedMap
+            revealFolder(visibleFolder)
         }
     }
 
     fun toggleRootExpand(rootPath: String) {
-        val current = _expandedRoots.value.toMutableSet()
-        if (!current.add(rootPath)) current.remove(rootPath)
-        _expandedRoots.value = current
+        if (rootPath in _expandedRoots.value) {
+            _expandedRoots.value -= rootPath
+            folderLoads.remove(rootPath)?.cancel()
+        } else if (_storageRoots.value.any { it.path == rootPath && it.isAccessible }) {
+            _expandedRoots.value += rootPath
+            loadChildren(rootPath, rootPath)
+        }
     }
 
-    fun selectFolder(path: String) {
-        _selectedPath.value = path
+    fun revealFolder(path: String?) {
+        if (visibleFolder != path) folderLoads.remove("reveal")?.cancel()
+        visibleFolder = path
+        if (path.isNullOrBlank()) return
+        val root = ExplorerStateHelpers.findMatchingRoot(path, _storageRoots.value.filter { it.isAccessible })
+            ?: return
+        val rootFile = java.io.File(root.path)
+        val ancestors = if (path == root.path) emptyList() else
+            generateSequence(java.io.File(path).parentFile) { it.parentFile }
+                .takeWhile { it != rootFile && ExplorerStateHelpers.isSameOrDescendantPath(rootFile, it) }
+                .map { it.absolutePath }.toList().asReversed()
+        _expandedRoots.value += root.path
+        folderLoads.remove("reveal")?.cancel()
+        folderLoads["reveal"] = viewModelScope.launch {
+            val hidden = settingsRepository.settingsFlow.first().showHiddenFiles
+            for (parent in listOf(root.path) + ancestors) {
+                if (parent !in childrenCache) {
+                    childrenCache[parent] = fileRepository.listDirectoryFoldersOnly(parent, hidden)
+                }
+                if (parent != root.path) expandedDirs.add(parent)
+            }
+            rebuildRoot(root.path)
+        }
     }
 
     fun toggleFolderExpand(rootPath: String, folderPath: String) {
-        _selectedPath.value = folderPath
-        if (expandedDirs.contains(folderPath)) {
-            expandedDirs.remove(folderPath)
-            rebuildRoot(rootPath)
-            return
-        }
-        viewModelScope.launch {
-            val showHidden = settingsRepository.settingsFlow.first().showHiddenFiles
-            if (!childrenCache.containsKey(folderPath)) {
-                childrenCache[folderPath] = fileRepository.listDirectoryFoldersOnly(folderPath, showHidden)
-            }
+        if (expandedDirs.remove(folderPath)) {
+            folderLoads.remove(folderPath)?.cancel()
+        } else {
             expandedDirs.add(folderPath)
+            loadChildren(rootPath, folderPath)
+        }
+        rebuildRoot(rootPath)
+    }
+
+    private fun loadChildren(rootPath: String, path: String) {
+        if (path in childrenCache) return
+        folderLoads[path]?.cancel()
+        folderLoads[path] = viewModelScope.launch {
+            val hidden = settingsRepository.settingsFlow.first().showHiddenFiles
+            childrenCache[path] = fileRepository.listDirectoryFoldersOnly(path, hidden)
             rebuildRoot(rootPath)
         }
     }
@@ -98,13 +127,14 @@ class TreeViewModel(application: Application) : AndroidViewModel(application) {
         for (child in children) {
             val isExp = expandedDirs.contains(child.path)
             val cachedSub = childrenCache[child.path]
-            val hasSub = if (cachedSub != null) cachedSub.isNotEmpty() else child.childCount > 0
+            val hasSub = if (cachedSub != null) cachedSub.isNotEmpty() else child.isReadable
             result.add(
                 TreeNodeItem(
                     fileItem = child,
                     depth = depth,
                     isExpanded = isExp,
                     hasChildren = hasSub,
+                    isLoading = isExp && cachedSub == null,
                 )
             )
             if (isExp) {

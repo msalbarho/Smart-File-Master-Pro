@@ -104,6 +104,7 @@ fun ExplorerTopBar(
     onSelectAll: () -> Unit,
     onInvertSelection: () -> Unit,
     onSelectionMore: () -> Unit,
+    showSearch: Boolean = true,
 ) {
     val appColors = LocalAppColors.current
     val skySurfaceStyle = LocalSkySurfaceStyle.current
@@ -263,7 +264,7 @@ fun ExplorerTopBar(
                             .padding(horizontal = 4.dp),
                     )
                     PaneBadgeChip(paneId = activePaneId)
-                    IconButton(
+                    if (showSearch) IconButton(
                         onClick = onSearchToggle,
                         modifier = Modifier.testTag("search_button"),
                     ) {
@@ -345,6 +346,8 @@ fun BreadcrumbBar(
                     add(part to running)
                 }
             }
+        } else if (currentPath.isEmpty() && rootTitle.isNotEmpty()) {
+            add(rootTitle to "")
         } else if (currentPath.isNotEmpty()) {
             val parts = currentPath.split(File.separatorChar).filter { it.isNotEmpty() }
             if (parts.isEmpty()) {

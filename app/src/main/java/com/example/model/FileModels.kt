@@ -245,6 +245,8 @@ data class StorageRoot(
     val availableBytes: Long,
     val isRemovable: Boolean,
     val isAppPrivate: Boolean = false,
+    val isAccessible: Boolean = true,
+    val isReadOnly: Boolean = false,
 )
 
 data class FileItem(

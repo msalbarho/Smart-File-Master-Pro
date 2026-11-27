@@ -118,6 +118,43 @@ class ExplorerViewModelPhase02Test {
         return vm
     }
 
+    @Test
+    fun installedApplicationsLocationPreservesBothFilesystemPanesAndBlocksFileDestinations() {
+        val vm = createInitializedViewModel()
+        val folder = File(rootBDir, "Downloads").apply { mkdir() }
+        File(folder, "visible.txt").writeText("visible")
+        File(folder, "subfolder").mkdir()
+        vm.openDirectory(PaneId.B, folder.absolutePath)
+        awaitCondition { vm.paneB.value.currentPath == folder.absolutePath && !vm.paneB.value.isLoading }
+        vm.updateScrollPosition(PaneId.B, 1, 5)
+
+        vm.openInstalledApplications(PaneId.A)
+        assertEquals(setOf(PaneId.A), vm.installedApplicationPanes.value)
+        assertNull(vm.filesystemPath(PaneId.A))
+        assertEquals(folder.absolutePath, vm.filesystemPath(PaneId.B))
+        assertEquals(setOf("visible.txt", "subfolder"), vm.paneB.value.items.map { it.name }.toSet())
+
+        vm.createFolder(PaneId.A, "must-not-exist")
+        assertNull(vm.copyToOppositePane(PaneId.B, listOf(File(folder, "visible.txt").absolutePath)))
+        vm.openInstalledApplications(PaneId.B)
+        assertEquals(setOf(PaneId.A, PaneId.B), vm.installedApplicationPanes.value)
+        assertTrue(vm.navigateBack(PaneId.B))
+        assertEquals(folder.absolutePath, vm.filesystemPath(PaneId.B))
+        assertEquals(1, vm.paneB.value.scrollPosition.firstVisibleItemIndex)
+        assertTrue(vm.isShowingInstalledApplications(PaneId.A))
+        assertFalse(File(rootADir, "must-not-exist").exists())
+    }
+
+    @Test
+    fun unavailableStorageRootCannotReplaceCurrentPane() {
+        val vm = createInitializedViewModel()
+        val unavailable = rootB.copy(isAccessible = false, isReadOnly = true)
+        vm.overrideStorageRootsForTest(listOf(rootA, unavailable))
+        vm.switchStorageRoot(PaneId.A, unavailable)
+        assertEquals(rootA.path, vm.filesystemPath(PaneId.A))
+        assertFalse(ExplorerStateHelpers.isPathWithinAccessibleRoots(rootB.path, listOf(rootA, unavailable)))
+    }
+
     private fun awaitCondition(timeoutMs: Long = 8_000L, predicate: () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {

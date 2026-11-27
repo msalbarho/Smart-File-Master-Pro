@@ -23,7 +23,8 @@ import com.example.ui.components.videoFrameExtractorOverrideForTest
 import com.example.ui.screens.AppManagerScreen
 import com.example.ui.theme.SmartFileMasterTheme
 import com.example.util.FileFormatters
-import com.example.viewmodel.AppFilterTab
+import com.example.viewmodel.SAVED_APKS_TAB
+import androidx.compose.runtime.mutableIntStateOf
 import com.example.viewmodel.AppManagerViewModel
 import com.example.viewmodel.AppSortOption
 import kotlinx.coroutines.CancellationException
@@ -64,7 +65,7 @@ class AppManagerAndFileTypesPhase0304Test {
     // ---------------------------------------------------------
 
     @Test
-    fun `app manager filters user system all and sorts by name size install update`() {
+    fun `app manager excludes system packages and sorts user apps by name size install update`() {
         val u1 = InstalledAppInfo(
             packageName = "com.alpha.notes",
             appName = "Zeta Notes",
@@ -103,32 +104,32 @@ class AppManagerAndFileTypesPhase0304Test {
         )
 
         val userList = AppManagerViewModel.filterAndSortApps(
-            listOf(u1, u2), listOf(s1), AppFilterTab.USER.index, "", AppSortOption.NAME
+            listOf(u1, u2, s1), "", AppSortOption.NAME
         )
         assertEquals(listOf("Alpha Camera", "Zeta Notes"), userList.map { it.appName })
 
         val sysList = AppManagerViewModel.filterAndSortApps(
-            listOf(u1, u2), listOf(s1), AppFilterTab.SYSTEM.index, "", AppSortOption.NAME
+            listOf(u1, u2, s1), "com.android", AppSortOption.NAME
         )
-        assertEquals(listOf("System Settings"), sysList.map { it.appName })
+        assertTrue(sysList.isEmpty())
 
-        val allBySize = AppManagerViewModel.filterAndSortApps(
-            listOf(u1, u2), listOf(s1), AppFilterTab.ALL.index, "", AppSortOption.SIZE
+        val bySize = AppManagerViewModel.filterAndSortApps(
+            listOf(u1, u2, s1), "", AppSortOption.SIZE
         )
-        assertEquals(listOf("Alpha Camera", "System Settings", "Zeta Notes"), allBySize.map { it.appName })
+        assertEquals(listOf("Alpha Camera", "Zeta Notes"), bySize.map { it.appName })
 
-        val allByInstalled = AppManagerViewModel.filterAndSortApps(
-            listOf(u1, u2), listOf(s1), AppFilterTab.ALL.index, "", AppSortOption.INSTALLED
+        val byInstalled = AppManagerViewModel.filterAndSortApps(
+            listOf(u1, u2, s1), "", AppSortOption.INSTALLED
         )
-        assertEquals(listOf("Alpha Camera", "Zeta Notes", "System Settings"), allByInstalled.map { it.appName })
+        assertEquals(listOf("Alpha Camera", "Zeta Notes"), byInstalled.map { it.appName })
 
-        val allByUpdated = AppManagerViewModel.filterAndSortApps(
-            listOf(u1, u2), listOf(s1), AppFilterTab.ALL.index, "", AppSortOption.UPDATED
+        val byUpdated = AppManagerViewModel.filterAndSortApps(
+            listOf(u1, u2, s1), "", AppSortOption.UPDATED
         )
-        assertEquals(listOf("System Settings", "Zeta Notes", "Alpha Camera"), allByUpdated.map { it.appName })
+        assertEquals(listOf("Zeta Notes", "Alpha Camera"), byUpdated.map { it.appName })
 
         val searchByPkg = AppManagerViewModel.filterAndSortApps(
-            listOf(u1, u2), listOf(s1), AppFilterTab.ALL.index, "camera", AppSortOption.NAME
+            listOf(u1, u2, s1), "camera", AppSortOption.NAME
         )
         assertEquals(listOf("com.beta.camera"), searchByPkg.map { it.packageName })
     }
@@ -268,7 +269,7 @@ class AppManagerAndFileTypesPhase0304Test {
     }
 
     @Test
-    fun `app manager screen renders all four filter tabs and split badge`() {
+    fun `app manager shows user apps and the split badge for legacy system and all selections`() {
         val userApp = InstalledAppInfo(
             packageName = "com.user.split",
             appName = "UserSplitApp",
@@ -293,21 +294,20 @@ class AppManagerAndFileTypesPhase0304Test {
             lastUpdateTime = 1500L,
             firstInstallTime = 500L,
         )
-        var selectedTab = AppFilterTab.ALL.index
+        val selectedTab = mutableIntStateOf(2) // Former All filter value.
 
         composeRule.setContent {
             SmartFileMasterTheme {
                 AppManagerScreen(
-                    userApps = listOf(userApp),
-                    systemApps = listOf(systemApp),
+                    userApps = listOf(userApp, systemApp),
                     savedApks = emptyList(),
                     isLoading = false,
-                    selectedTab = selectedTab,
+                    selectedTab = selectedTab.intValue,
                     searchQuery = "",
                     sortOption = AppSortOption.NAME,
                     selectedPackages = emptySet(),
                     exportDirectoryPath = tempWorkspace.absolutePath,
-                    onTabChange = { selectedTab = it },
+                    onTabChange = { selectedTab.intValue = it },
                     onSearchChange = {},
                     onSortChange = {},
                     onTogglePackageSelection = {},
@@ -320,17 +320,24 @@ class AppManagerAndFileTypesPhase0304Test {
             }
         }
 
-        composeRule.onNodeWithTag("app_tab_user").assertIsDisplayed()
-        composeRule.onNodeWithTag("app_tab_system").assertIsDisplayed()
-        composeRule.onNodeWithTag("app_tab_all").assertIsDisplayed()
+        composeRule.onNodeWithTag("app_tab_user").assertDoesNotExist()
+        composeRule.onNodeWithTag("app_tab_system").assertDoesNotExist()
+        composeRule.onNodeWithTag("app_tab_all").assertDoesNotExist()
         composeRule.onNodeWithTag("app_tab_saved").assertIsDisplayed()
         composeRule.onNodeWithTag("export_dir_strip").assertIsDisplayed()
         composeRule.onNodeWithText("UserSplitApp").assertIsDisplayed()
-        composeRule.onNodeWithText("SystemCoreApp").assertIsDisplayed()
+        composeRule.onNodeWithText("SystemCoreApp").assertDoesNotExist()
         composeRule.onNodeWithText("Split APK (3)").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("app_tab_system").performClick()
-        assertEquals(AppFilterTab.SYSTEM.index, selectedTab)
+        composeRule.runOnIdle { selectedTab.intValue = 1 } // Former System filter value.
+        composeRule.onNodeWithText("UserSplitApp").assertIsDisplayed()
+        composeRule.onNodeWithText("SystemCoreApp").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("app_tab_saved").performClick()
+        assertEquals(SAVED_APKS_TAB, selectedTab.intValue)
+        composeRule.onNodeWithText("UserSplitApp").assertDoesNotExist()
+        composeRule.onNodeWithTag("app_tab_saved").performClick()
+        composeRule.onNodeWithText("UserSplitApp").assertIsDisplayed()
     }
 
     // ---------------------------------------------------------

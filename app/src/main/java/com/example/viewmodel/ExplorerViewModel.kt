@@ -188,8 +188,8 @@ class ExplorerViewModel @JvmOverloads constructor(
             )
         }
 
-        val primaryRoot = roots.firstOrNull() ?: return
-        val secondaryRoot = roots.firstOrNull { it.isRemovable } ?: roots.lastOrNull() ?: primaryRoot
+        val primaryRoot = roots.firstOrNull { it.isAccessible } ?: return
+        val secondaryRoot = roots.firstOrNull { it.isRemovable && it.isAccessible } ?: roots.lastOrNull { it.isAccessible } ?: primaryRoot
 
         val matchedRootA = ExplorerStateHelpers.findMatchingRoot(saved.paneAPath, roots)
         val matchedRootB = ExplorerStateHelpers.findMatchingRoot(saved.paneBPath, roots)
@@ -235,8 +235,16 @@ class ExplorerViewModel @JvmOverloads constructor(
             recoveryJob.join()
             val roots = fileRepository.getStorageRoots()
             _storageRoots.value = roots
-            reloadPane(PaneId.A)
-            reloadPane(PaneId.B)
+            for (paneId in PaneId.entries) {
+                val path = getPane(paneId).currentPath
+                val fallback = roots.firstOrNull { it.isAccessible }
+                if (fallback != null && findMatchingRoot(path) == null) {
+                    launchDirectoryLoad(paneId, fallback.path, fallback, pushHistory = false,
+                        overrideBackStack = emptyList(), overrideForwardStack = emptyList())
+                } else {
+                    reloadPane(paneId)
+                }
+            }
         }
     }
 
@@ -260,7 +268,7 @@ class ExplorerViewModel @JvmOverloads constructor(
         }
         val bPane = _paneB.value
         if (mode == ExplorerDisplayMode.DUAL_PANE && bPane.currentPath.isEmpty()) {
-            val root = _storageRoots.value.lastOrNull() ?: _storageRoots.value.firstOrNull()
+            val root = _storageRoots.value.lastOrNull { it.isAccessible }
             if (root != null) {
                 launchDirectoryLoad(PaneId.B, root.path, root, pushHistory = false)
             }
@@ -335,12 +343,27 @@ class ExplorerViewModel @JvmOverloads constructor(
         }
     }
 
+    private val _installedApplicationPanes = MutableStateFlow<Set<PaneId>>(emptySet())
+    val installedApplicationPanes = _installedApplicationPanes.asStateFlow()
+
+    fun openInstalledApplications(paneId: PaneId) {
+        setActivePane(paneId)
+        _installedApplicationPanes.value += paneId
+    }
+
+    fun isShowingInstalledApplications(paneId: PaneId): Boolean =
+        paneId in _installedApplicationPanes.value
+
+    fun filesystemPath(paneId: PaneId): String? =
+        getPane(paneId).currentPath.takeIf { it.isNotBlank() && !isShowingInstalledApplications(paneId) }
+
     fun openDirectory(paneId: PaneId, path: String) {
         val roots = _storageRoots.value
         if (roots.isNotEmpty() && !ExplorerStateHelpers.isPathWithinAccessibleRoots(path, roots)) {
             _statusMessages.tryEmit("لا يمكن الانتقال خارج وحدات التخزين المتاحة")
             return
         }
+        _installedApplicationPanes.value -= paneId
         _activePaneId.value = paneId
         viewModelScope.launch { settingsRepository.setActivePaneId(paneId) }
         clearSearch(paneId)
@@ -354,6 +377,7 @@ class ExplorerViewModel @JvmOverloads constructor(
             _statusMessages.tryEmit("لا يمكن الانتقال خارج وحدات التخزين المتاحة")
             return
         }
+        _installedApplicationPanes.value -= paneId
         _activePaneId.value = paneId
         viewModelScope.launch { settingsRepository.setActivePaneId(paneId) }
         clearSearch(paneId)
@@ -362,6 +386,11 @@ class ExplorerViewModel @JvmOverloads constructor(
     }
 
     fun switchStorageRoot(paneId: PaneId, root: StorageRoot) {
+        if (!root.isAccessible) {
+            _statusMessages.tryEmit(getApplication<Application>().getString(com.example.R.string.device_storage_unavailable))
+            return
+        }
+        _installedApplicationPanes.value -= paneId
         _activePaneId.value = paneId
         viewModelScope.launch { settingsRepository.setActivePaneId(paneId) }
         clearSearch(paneId)
@@ -374,6 +403,10 @@ class ExplorerViewModel @JvmOverloads constructor(
     }
 
     fun navigateBack(paneId: PaneId): Boolean {
+        if (isShowingInstalledApplications(paneId)) {
+            _installedApplicationPanes.value -= paneId
+            return true
+        }
         val pane = getPane(paneId)
         if (pane.isSelectionMode) {
             clearSelection(paneId)
@@ -611,6 +644,7 @@ class ExplorerViewModel @JvmOverloads constructor(
     }
 
     fun createFolder(paneId: PaneId, name: String) {
+        if (isShowingInstalledApplications(paneId)) return
         val currentPath = getPane(paneId).currentPath
         viewModelScope.launch {
             recoveryJob.join()
@@ -631,6 +665,7 @@ class ExplorerViewModel @JvmOverloads constructor(
     }
 
     fun createFile(paneId: PaneId, name: String) {
+        if (isShowingInstalledApplications(paneId)) return
         val currentPath = getPane(paneId).currentPath
         viewModelScope.launch {
             recoveryJob.join()
@@ -651,6 +686,7 @@ class ExplorerViewModel @JvmOverloads constructor(
     }
 
     fun renameItem(paneId: PaneId, path: String, newName: String) {
+        if (isShowingInstalledApplications(paneId)) return
         val currentPath = getPane(paneId).currentPath
         viewModelScope.launch {
             recoveryJob.join()
@@ -672,6 +708,7 @@ class ExplorerViewModel @JvmOverloads constructor(
     }
 
     fun deletePaths(paneId: PaneId, paths: List<String>) {
+        if (isShowingInstalledApplications(paneId)) return
         if (paths.isEmpty()) return
         if (activeOperationJob?.isActive == true) {
             _statusMessages.tryEmit("توجد عملية أخرى قيد التنفيذ حالياً")
@@ -705,15 +742,15 @@ class ExplorerViewModel @JvmOverloads constructor(
     }
 
     fun requestMoveToOppositePane(sourcePaneId: PaneId, explicitPaths: List<String>? = null) {
+        if (isShowingInstalledApplications(sourcePaneId)) return
         val sourcePane = getPane(sourcePaneId)
         val targetPaneId = oppositePane(sourcePaneId)
-        val targetPane = getPane(targetPaneId)
         val capturedSources = (explicitPaths ?: sourcePane.selectedPaths.toList()).distinct()
         if (capturedSources.isEmpty()) {
             _statusMessages.tryEmit("حدد ملفاً أو مجلداً أولاً")
             return
         }
-        val targetDir = targetPane.currentPath
+        val targetDir = filesystemPath(targetPaneId).orEmpty()
         if (targetDir.isBlank()) {
             _statusMessages.tryEmit("مسار اللوحة المقابلة غير متاح")
             return
@@ -749,10 +786,10 @@ class ExplorerViewModel @JvmOverloads constructor(
     }
 
     fun copyToOppositePane(sourcePaneId: PaneId, explicitPaths: List<String>? = null): Job? {
+        if (isShowingInstalledApplications(sourcePaneId)) return null
         val sourcePane = getPane(sourcePaneId)
-        val targetPane = getPane(oppositePane(sourcePaneId))
         val capturedSources = (explicitPaths ?: sourcePane.selectedPaths.toList()).distinct()
-        val capturedTargetDir = targetPane.currentPath
+        val capturedTargetDir = filesystemPath(oppositePane(sourcePaneId)).orEmpty()
 
         if (capturedSources.isEmpty()) {
             _statusMessages.tryEmit("حدد ملفاً أو مجلداً أولاً")
@@ -772,10 +809,10 @@ class ExplorerViewModel @JvmOverloads constructor(
     }
 
     fun moveToOppositePane(sourcePaneId: PaneId, explicitPaths: List<String>? = null): Job? {
+        if (isShowingInstalledApplications(sourcePaneId)) return null
         val sourcePane = getPane(sourcePaneId)
-        val targetPane = getPane(oppositePane(sourcePaneId))
         val capturedSources = (explicitPaths ?: sourcePane.selectedPaths.toList()).distinct()
-        val capturedTargetDir = targetPane.currentPath
+        val capturedTargetDir = filesystemPath(oppositePane(sourcePaneId)).orEmpty()
 
         if (capturedSources.isEmpty()) {
             _statusMessages.tryEmit("حدد ملفاً أو مجلداً أولاً")
@@ -815,7 +852,7 @@ class ExplorerViewModel @JvmOverloads constructor(
         val clip = _clipboardState.value
         val capturedSources = clip.paths.toList()
         if (capturedSources.isEmpty()) return null
-        val capturedTargetDir = getPane(targetPaneId).currentPath
+        val capturedTargetDir = filesystemPath(targetPaneId).orEmpty()
         if (capturedTargetDir.isBlank()) return null
 
         return launchTransferOperation(
@@ -995,7 +1032,7 @@ class ExplorerViewModel @JvmOverloads constructor(
                     val (fallbackPath, fallbackRoot) = ExplorerStateHelpers.findNearestAccessibleDirectory(
                         path = current,
                         roots = _storageRoots.value,
-                        fallbackRoot = _storageRoots.value.firstOrNull(),
+                        fallbackRoot = _storageRoots.value.firstOrNull { it.isAccessible },
                     )
                     if (fallbackPath.isNotBlank()) {
                         launchDirectoryLoad(
@@ -1013,6 +1050,7 @@ class ExplorerViewModel @JvmOverloads constructor(
     }
 
     fun compressPaths(paneId: PaneId, paths: List<String>, archiveName: String) {
+        if (isShowingInstalledApplications(paneId)) return
         if (paths.isEmpty()) return
         if (activeOperationJob?.isActive == true) {
             _statusMessages.tryEmit("توجد عملية أخرى قيد التنفيذ حالياً")
@@ -1058,6 +1096,7 @@ class ExplorerViewModel @JvmOverloads constructor(
         selectedEntries: Set<String>? = null,
         password: String? = null,
     ) {
+        if (isShowingInstalledApplications(paneId)) return
         if (activeOperationJob?.isActive == true) {
             _statusMessages.tryEmit("توجد عملية أخرى قيد التنفيذ حالياً")
             return
@@ -1282,6 +1321,7 @@ class ExplorerViewModel @JvmOverloads constructor(
 
     private fun findNearestRootOrFallback(paneId: PaneId): StorageRoot? {
         val currentRootPath = getPane(paneId).rootPath
-        return _storageRoots.value.firstOrNull { it.path == currentRootPath } ?: _storageRoots.value.firstOrNull()
+        return _storageRoots.value.firstOrNull { it.isAccessible && it.path == currentRootPath }
+            ?: _storageRoots.value.firstOrNull { it.isAccessible }
     }
 }

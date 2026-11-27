@@ -106,7 +106,7 @@ import com.example.ui.theme.NotoSansArabicFontFamily
 import com.example.ui.theme.RobotoFontFamily
 import com.example.ui.theme.SuccessGreen
 import com.example.util.FileFormatters
-import com.example.viewmodel.AppFilterTab
+import com.example.viewmodel.SAVED_APKS_TAB
 import com.example.viewmodel.AppManagerViewModel
 import com.example.viewmodel.AppSortOption
 import kotlinx.coroutines.Dispatchers
@@ -126,7 +126,6 @@ private object AppIconMemoryCache {
 @Composable
 fun AppManagerScreen(
     userApps: List<InstalledAppInfo>,
-    systemApps: List<InstalledAppInfo>,
     savedApks: List<SavedApkItem>,
     isLoading: Boolean,
     selectedTab: Int,
@@ -163,11 +162,9 @@ fun AppManagerScreen(
     var showDirectoryPicker by remember { mutableStateOf(false) }
     var sheetApp by remember { mutableStateOf<InstalledAppInfo?>(null) }
 
-    val filteredAndSortedApps = remember(userApps, systemApps, selectedTab, searchQuery, sortOption) {
+    val filteredAndSortedApps = remember(userApps, searchQuery, sortOption) {
         AppManagerViewModel.filterAndSortApps(
             userApps = userApps,
-            systemApps = systemApps,
-            selectedTab = selectedTab,
             searchQuery = searchQuery,
             sortOption = sortOption,
         )
@@ -184,9 +181,7 @@ fun AppManagerScreen(
         }
     }
 
-    val totalAppCount = remember(userApps, systemApps) {
-        (userApps + systemApps).distinctBy { it.packageName }.size
-    }
+    val showSavedApks = selectedTab == SAVED_APKS_TAB
 
     Column(
         modifier = Modifier
@@ -265,7 +260,7 @@ fun AppManagerScreen(
 
                     else -> {
                         Text(
-                            text = "إدارة التطبيقات",
+                            text = stringResource(if (showSavedApks) R.string.apps_apk_tab else R.string.device_installed_apps),
                             fontFamily = NotoSansArabicFontFamily,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 19.sp,
@@ -304,6 +299,17 @@ fun AppManagerScreen(
                             }
                         }
                         IconButton(
+                            onClick = { onTabChange(if (showSavedApks) 0 else SAVED_APKS_TAB) },
+                            modifier = Modifier.testTag("app_tab_saved"),
+                        ) {
+                            Icon(
+                                if (showSavedApks) Icons.Rounded.Android else Icons.Rounded.FolderOpen,
+                                contentDescription = stringResource(
+                                    if (showSavedApks) R.string.device_installed_apps else R.string.apps_apk_tab,
+                                ),
+                            )
+                        }
+                        IconButton(
                             onClick = onRefresh,
                             modifier = Modifier.testTag("btn_app_refresh"),
                         ) {
@@ -312,48 +318,6 @@ fun AppManagerScreen(
                     }
                 }
             }
-        }
-
-        // 4 Filter Pill Tabs: User / System / All / Saved APKs
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(skySurfaceStyle.listSurface)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            AppTabChip(
-                label = "${stringResource(R.string.apps_user_tab)} (${userApps.size})",
-                selected = selectedTab == AppFilterTab.USER.index,
-                onClick = { onTabChange(AppFilterTab.USER.index) },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("app_tab_user"),
-            )
-            AppTabChip(
-                label = "${stringResource(R.string.apps_system_tab)} (${systemApps.size})",
-                selected = selectedTab == AppFilterTab.SYSTEM.index,
-                onClick = { onTabChange(AppFilterTab.SYSTEM.index) },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("app_tab_system"),
-            )
-            AppTabChip(
-                label = "${stringResource(R.string.apps_all_tab)} ($totalAppCount)",
-                selected = selectedTab == AppFilterTab.ALL.index,
-                onClick = { onTabChange(AppFilterTab.ALL.index) },
-                modifier = Modifier
-                    .weight(0.95f)
-                    .testTag("app_tab_all"),
-            )
-            AppTabChip(
-                label = "${stringResource(R.string.apps_apk_tab)} (${savedApks.size})",
-                selected = selectedTab == AppFilterTab.SAVED_APKS.index,
-                onClick = { onTabChange(AppFilterTab.SAVED_APKS.index) },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("app_tab_saved"),
-            )
         }
 
         // Export Destination Strip
@@ -408,7 +372,7 @@ fun AppManagerScreen(
                     color = appColors.activeAccent,
                     modifier = Modifier.align(Alignment.Center),
                 )
-            } else if (selectedTab == AppFilterTab.SAVED_APKS.index) {
+            } else if (showSavedApks) {
                 if (filteredApks.isEmpty()) {
                     Text(
                         text = "لا توجد ملفات APK أو APKS محفوظة",
@@ -457,11 +421,11 @@ fun AppManagerScreen(
                                 onClick = {
                                     if (selectedPackages.isNotEmpty()) {
                                         onTogglePackageSelection(app.packageName)
-                                    } else {
-                                        sheetApp = app
+                                    } else if (!launchInstalledApplication(context, app.packageName)) {
+                                        Toast.makeText(context, R.string.app_not_launchable, Toast.LENGTH_SHORT).show()
                                     }
                                 },
-                                onLongClick = { onTogglePackageSelection(app.packageName) },
+                                onLongClick = { sheetApp = app },
                                 onMoreClick = { sheetApp = app },
                             )
                         }
@@ -531,6 +495,10 @@ fun AppManagerScreen(
                     sheetApp = null
                     onExportApk(app)
                 }
+                SheetActionRow(Icons.Rounded.CheckCircle, stringResource(R.string.device_app_multi)) {
+                    sheetApp = null
+                    onTogglePackageSelection(app.packageName)
+                }
                 SheetActionRow(Icons.Rounded.Info, stringResource(R.string.app_info)) {
                     sheetApp = null
                     runCatching {
@@ -544,12 +512,8 @@ fun AppManagerScreen(
                 if (app.isLaunchable) {
                     SheetActionRow(Icons.Rounded.OpenInNew, stringResource(R.string.app_open)) {
                         sheetApp = null
-                        val launchIntent = context.packageManager.getLaunchIntentForPackage(app.packageName)
-                        if (launchIntent != null) {
-                            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            runCatching { context.startActivity(launchIntent) }
-                        } else {
-                            Toast.makeText(context, context.getString(R.string.app_not_launchable), Toast.LENGTH_SHORT).show()
+                        if (!launchInstalledApplication(context, app.packageName)) {
+                            Toast.makeText(context, R.string.app_not_launchable, Toast.LENGTH_SHORT).show()
                         }
                     }
                 } else {
@@ -764,27 +728,32 @@ fun AppManagerScreen(
 }
 
 @Composable
-private fun ExportDirectoryPickerDialog(
+internal fun ExportDirectoryPickerDialog(
     currentPath: String,
     storageRoots: List<StorageRoot>,
     paneAPath: String,
     paneBPath: String,
     onListSubfolders: suspend (String) -> List<FileItem>,
     onSelectDirectory: (String) -> Unit,
-    onResetDefault: () -> Unit,
+    onResetDefault: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     val appColors = LocalAppColors.current
     var browsingPath by remember(currentPath, storageRoots) {
         mutableStateOf(
-            currentPath.takeIf { File(it).exists() }
+            currentPath.takeIf { it.isNotBlank() }
                 ?: storageRoots.firstOrNull()?.path
                 ?: ""
         )
     }
     var subfolders by remember { mutableStateOf<List<FileItem>>(emptyList()) }
+    var writable by remember(browsingPath) { mutableStateOf(false) }
     LaunchedEffect(browsingPath) {
+        subfolders = emptyList()
         if (browsingPath.isNotBlank()) {
+            writable = withContext(Dispatchers.IO) {
+                File(browsingPath).let { it.isDirectory && it.canWrite() }
+            }
             subfolders = onListSubfolders(browsingPath)
         }
     }
@@ -809,7 +778,7 @@ private fun ExportDirectoryPickerDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    OutlinedButton(
+                    if (onResetDefault != null) OutlinedButton(
                         onClick = onResetDefault,
                         modifier = Modifier.weight(1f),
                     ) {
@@ -834,8 +803,8 @@ private fun ExportDirectoryPickerDialog(
                 }
 
                 if (storageRoots.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        storageRoots.take(2).forEach { root ->
+                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(storageRoots.filter { it.isAccessible }, key = { it.path }) { root ->
                             val isActiveRoot = browsingPath.startsWith(root.path)
                             Text(
                                 text = root.title,
@@ -862,7 +831,10 @@ private fun ExportDirectoryPickerDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val parent = currentDirFile.parentFile
-                    if (parent != null && parent.canRead()) {
+                    if (parent != null && (onResetDefault != null ||
+                            storageRoots.any { parent.absolutePath == it.path ||
+                                parent.absolutePath.startsWith(it.path.trimEnd(File.separatorChar) + File.separator) })
+                    ) {
                         IconButton(
                             onClick = { browsingPath = parent.absolutePath },
                             modifier = Modifier.size(32.dp),
@@ -914,7 +886,7 @@ private fun ExportDirectoryPickerDialog(
         confirmButton = {
             Button(
                 onClick = { onSelectDirectory(browsingPath) },
-                enabled = browsingPath.isNotBlank(),
+                enabled = browsingPath.isNotBlank() && (onResetDefault != null || writable),
                 colors = ButtonDefaults.buttonColors(containerColor = appColors.activeAccent),
             ) {
                 Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -928,36 +900,6 @@ private fun ExportDirectoryPickerDialog(
             }
         },
     )
-}
-
-@Composable
-private fun AppTabChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val appColors = LocalAppColors.current
-    Box(
-        modifier = modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (selected) appColors.activeAccent else appColors.background)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            fontFamily = NotoSansArabicFontFamily,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            fontSize = 11.sp,
-            color = if (selected) Color.White else appColors.textSecondary,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)

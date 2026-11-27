@@ -1,0 +1,27 @@
+<resources>
+    <string name="device_this_phone">This Phone</string>
+    <string name="device_installed_apps">Installed Applications</string>
+    <string name="device_search_apps">Search apps or packages</string>
+    <string name="device_no_apps">No matching applications</string>
+    <string name="device_app_no_launch">This application cannot be opened</string>
+    <string name="device_app_copy">Copy as APK</string>
+    <string name="device_app_opposite">Copy APK to opposite pane</string>
+    <string name="device_app_extract">Extract APK to selected folder</string>
+    <string name="device_app_multi">Multi-select</string>
+    <string name="device_destination_unavailable">The destination folder is unavailable for writing</string>
+    <string name="device_storage_read_only">Read only</string>
+    <string name="device_storage_unavailable">Storage unavailable</string>
+    <string name="device_storage_capacity">%1$s used of %2$s · %3$s available</string>
+    <string name="device_storage_removable">Removable storage</string>
+    <string name="device_app_export_done">Exported %1$d packages</string>
+    <string name="device_app_exporting">Exporting %1$s (%2$d/%3$d)</string>
+    <string name="device_open_application">Open application</string>
+    <string name="device_application_info">Application information</string>
+    <string name="device_app_clear_selection">Clear selection (%1$d)</string>
+    <string name="internal_storage">Internal Storage</string>
+    <string name="device_sort_apps">Sort applications</string>
+    <string name="device_sort_name">Name</string>
+    <string name="device_sort_size">Size</string>
+    <string name="device_sort_installed">Date installed</string>
+    <string name="device_sort_updated">Last updated</string>
+</resources>
