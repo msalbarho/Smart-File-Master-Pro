@@ -22,6 +22,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.ArchiveEntry
@@ -29,7 +32,7 @@ import com.example.ui.theme.LocalAppColors
 import com.example.ui.theme.NotoSansArabicFontFamily
 import com.example.ui.theme.RobotoFontFamily
 
- data class ArchiveDestination(val label: String, val path: String)
+data class ArchiveDestination(val label: String, val path: String)
 
 @Composable
 fun ArchiveBrowserDialog(
@@ -39,11 +42,16 @@ fun ArchiveBrowserDialog(
     isLoading: Boolean = false,
     errorMessage: String? = null,
     onDismiss: () -> Unit,
+    onUnlock: (String) -> Unit,
     onExtract: (selectedEntries: Set<String>?, destinationPath: String, password: String?) -> Unit,
 ) {
     val colors = LocalAppColors.current
     var selected by remember(archiveName) { mutableStateOf(emptySet<String>()) }
     var password by remember(archiveName) { mutableStateOf("") }
+    var showCustomDestination by remember(archiveName) { mutableStateOf(false) }
+    var customPath by remember(archiveName) { mutableStateOf("") }
+    val supportsEncryptedHeaders = archiveName.endsWith(".7z", ignoreCase = true) ||
+        archiveName.endsWith(".rar", ignoreCase = true)
     val hasSelection = selected.isNotEmpty()
 
     AlertDialog(
@@ -60,14 +68,21 @@ fun ArchiveBrowserDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (entries.any { it.isEncrypted }) {
+                if (supportsEncryptedHeaders || entries.any { it.isEncrypted }) {
                     OutlinedTextField(
                         value = password,
                         onValueChange = { password = it },
-                        label = { Text("كلمة مرور ZIP (إن وجدت)", fontFamily = NotoSansArabicFontFamily) },
+                        label = { Text("كلمة مرور الأرشيف", fontFamily = NotoSansArabicFontFamily) },
                         singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                }
+                if (supportsEncryptedHeaders && errorMessage != null && !isLoading) {
+                    TextButton(enabled = password.isNotEmpty(), onClick = { onUnlock(password) }) {
+                        Text("إعادة المحاولة بكلمة المرور", fontFamily = NotoSansArabicFontFamily)
+                    }
                 }
                 when {
                     isLoading -> Text("جارٍ قراءة محتويات الأرشيف…", fontFamily = NotoSansArabicFontFamily, color = colors.textSecondary)
@@ -113,6 +128,28 @@ fun ArchiveBrowserDialog(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+                if (!isLoading && errorMessage == null && entries.isNotEmpty()) {
+                    TextButton(onClick = { showCustomDestination = !showCustomDestination }) {
+                        Text("مجلد آخر", fontFamily = NotoSansArabicFontFamily)
+                    }
+                    if (showCustomDestination) {
+                        OutlinedTextField(
+                            value = customPath,
+                            onValueChange = { customPath = it },
+                            label = { Text("المسار الكامل للمجلد", fontFamily = NotoSansArabicFontFamily) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Button(
+                            enabled = java.io.File(customPath.trim()).isAbsolute,
+                            onClick = {
+                                onExtract(selected.takeIf { hasSelection }, customPath.trim(), password.takeIf { it.isNotEmpty() })
+                            },
+                        ) {
+                            Text(if (hasSelection) "استخراج المحدد" else "استخراج الكل", fontFamily = NotoSansArabicFontFamily)
                         }
                     }
                 }

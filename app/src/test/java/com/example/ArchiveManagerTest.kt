@@ -3,6 +3,12 @@ package com.example
 import com.example.data.ArchiveCancelledException
 import com.example.data.ArchiveLimits
 import com.example.data.ArchiveManager
+import net.lingala.zip4j.ZipFile
+import net.lingala.zip4j.model.ZipParameters
+import net.lingala.zip4j.model.enums.EncryptionMethod
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream
+import org.apache.commons.compress.compressors.xz.XZCompressorOutputStream
+import org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry
 import org.apache.commons.compress.archivers.sevenz.SevenZOutputFile
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
@@ -14,6 +20,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.io.FileOutputStream
+import java.io.OutputStream
+import java.util.zip.GZIPOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -142,6 +150,153 @@ class ArchiveManagerTest {
         }.exceptionOrNull()
         assertTrue(error is ArchiveCancelledException)
         assertTrue(tempRoot.listFiles().orEmpty().none { it.name.startsWith(".sfm_extract_") || it.name == "cancel" })
+    }
+
+    @Test
+    fun encryptedZipRequiresCorrectPasswordAndPreservesExistingFiles() {
+        val input = File(tempRoot, "وثيقة.txt").apply { writeText("private") }
+        val archive = File(tempRoot, "encrypted.zip")
+        ZipFile(archive, "correct".toCharArray()).use { zip ->
+            zip.addFile(input, ZipParameters().apply {
+                isEncryptFiles = true
+                encryptionMethod = EncryptionMethod.AES
+            })
+        }
+        val destination = File(tempRoot, "destination").apply { mkdir() }
+        val existing = File(destination, "encrypted").apply { mkdir() }
+        val original = File(existing, input.name).apply { writeText("keep") }
+        val manager = ArchiveManager()
+        assertTrue(manager.listEntries(archive.path).single().isEncrypted)
+        for (password in listOf(null, "wrong")) {
+            assertTrue(runCatching { manager.extract(archive.path, destination.path, password = password) }.isFailure)
+            assertEquals(listOf(existing), destination.listFiles()?.toList())
+            assertEquals("keep", original.readText())
+        }
+        val result = manager.extract(archive.path, destination.path, password = "correct")
+        assertEquals("private", File(result, input.name).readText())
+        assertEquals("keep", original.readText())
+        assertEquals("private", input.readText())
+    }
+
+    @Test
+    fun compressedTarVariantsExtractUnicodeNamesAndReportProgress() {
+        val variants: Map<String, (OutputStream) -> OutputStream> = mapOf(
+            "tar.gz" to { GZIPOutputStream(it) },
+            "tgz" to { GZIPOutputStream(it) },
+            "tar.bz2" to { BZip2CompressorOutputStream(it) },
+            "tbz2" to { BZip2CompressorOutputStream(it) },
+            "tar.xz" to { XZCompressorOutputStream(it) },
+            "txz" to { XZCompressorOutputStream(it) },
+        )
+        val manager = ArchiveManager()
+        val name = "مجلد/日本語.txt"
+        val content = "mixed Unicode"
+        for ((extension, compress) in variants) {
+            val archive = File(tempRoot, "archive.$extension")
+            TarArchiveOutputStream(compress(archive.outputStream())).use { tar ->
+                tar.putArchiveEntry(TarArchiveEntry(name).apply { size = content.length.toLong() })
+                tar.write(content.toByteArray())
+                tar.closeArchiveEntry()
+            }
+            assertEquals(name, manager.listEntries(archive.path).single().name)
+            val progress = mutableListOf<com.example.model.OperationProgress>()
+            val output = manager.extract(archive.path, tempRoot.path, setOf(name), onProgress = { progress += it })
+            assertEquals(content, File(output, name).readText())
+            assertTrue(progress.size >= 2)
+        }
+    }
+
+    @Test
+    fun corruptedCompressedTarDoesNotPublishAndCancellationDuringCopyCleansUp() {
+        val archive = File(tempRoot, "broken.tgz")
+        TarArchiveOutputStream(GZIPOutputStream(archive.outputStream())).use { tar ->
+            tar.putArchiveEntry(TarArchiveEntry("note.txt").apply { size = 4 })
+            tar.write("note".toByteArray())
+            tar.closeArchiveEntry()
+        }
+        archive.writeBytes(archive.readBytes().dropLast(5).toByteArray())
+        val manager = ArchiveManager()
+        assertTrue(runCatching { manager.extract(archive.path, tempRoot.path) }.isFailure)
+        assertFalse(File(tempRoot, "broken").exists())
+
+        val zip = File(tempRoot, "interrupted.zip")
+        writeZip(zip, "one.txt" to "one", "two.txt" to "two")
+        var cancelled = false
+        val failure = runCatching {
+            manager.extract(zip.path, tempRoot.path, isCancelled = { cancelled }, onProgress = { if (it.bytesProcessed > 0L) cancelled = true })
+        }.exceptionOrNull()
+        assertTrue(failure is ArchiveCancelledException)
+        assertEquals(setOf(archive.name, zip.name), tempRoot.list()?.toSet())
+    }
+
+    @Test
+    fun sevenZipRejectsUnixSymlinksAndWindowsReparsePoints() {
+        for (attributes in listOf(0xa0008000.toInt(), 0x400)) {
+            val archive = File(tempRoot, "attributes-$attributes.7z")
+            SevenZOutputFile(archive).use { output ->
+                output.putArchiveEntry(SevenZArchiveEntry().apply {
+                    name = "link"
+                    hasWindowsAttributes = true
+                    windowsAttributes = attributes
+                })
+                output.write("target".toByteArray())
+                output.closeArchiveEntry()
+            }
+            assertTrue(runCatching { ArchiveManager().listEntries(archive.path) }.exceptionOrNull() is SecurityException)
+        }
+    }
+
+    @Test
+    fun zipCreationInsideSelectedFolderExcludesItsOwnStagingFile() {
+        val source = File(tempRoot, "source").apply { mkdir() }
+        File(source, "note.txt").writeText("keep")
+        val manager = ArchiveManager()
+        val result = manager.createZip(listOf(source.path), File(source, "result.zip").path)
+        assertEquals(setOf("source", "source/note.txt"), manager.listEntries(result.path).map { it.name }.toSet())
+    }
+
+    @Test
+    fun rarAndRar5BrowseAndExtractIncludingEncryptedHeaders() {
+        val manager = ArchiveManager()
+        for (fixture in listOf("rar4", "rar5", "rar4-encrypted-junrar", "rar5-encrypted-junrar")) {
+            // Unmodified fixtures from Junrar v8.1.2, distributed under the bundled UnRAR license.
+            val file = copyArchiveFixture("junrar/$fixture.rar")
+            val password = if ("encrypted" in fixture) "junrar" else null
+            if (password != null) {
+                assertTrue(runCatching { manager.listEntries(file.path, "wrong") }.isFailure)
+            }
+            val entries = manager.listEntries(file.path, password)
+            val selected = entries.first { !it.isDirectory }
+            assertEquals(password != null, selected.isEncrypted)
+            val result = manager.extract(file.path, tempRoot.path, setOf(selected.name), password)
+            val extracted = File(result, selected.name)
+            assertEquals(selected.sizeBytes, extracted.length())
+            assertTrue(extracted.isFile)
+        }
+    }
+
+    @Test
+    fun encryptedSevenZipRequiresCorrectPasswordToBrowseAndExtract() {
+        // Fixture from Apache Commons Compress 1.28.0 under the Apache License 2.0.
+        val archive = copyArchiveFixture("commons-compress/bla.encrypted.7z")
+        val manager = ArchiveManager()
+        for (password in listOf(null, "wrong")) {
+            assertTrue(runCatching { manager.listEntries(archive.path, password) }.isFailure)
+            assertFalse(File(tempRoot, "bla.encrypted").exists())
+        }
+        val expected = manager.listEntries(archive.path, "foo").first { !it.isDirectory }
+        val output = manager.extract(archive.path, tempRoot.path, setOf(expected.name), "foo")
+        val member = File(output, expected.name)
+        assertTrue(member.isFile)
+        assertEquals(expected.sizeBytes, member.length())
+    }
+
+    private fun copyArchiveFixture(path: String): File {
+        val archive = File(tempRoot, path.substringAfterLast('/'))
+        checkNotNull(javaClass.getResourceAsStream("/archives/$path")).use { input ->
+            archive.outputStream().use { input.copyTo(it) }
+        }
+        return archive
     }
 
     private fun writeZip(file: File, vararg members: Pair<String, String>) {

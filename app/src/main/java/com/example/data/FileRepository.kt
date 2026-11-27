@@ -17,6 +17,7 @@ import com.example.model.SortOrder
 import com.example.model.StorageRoot
 import com.example.util.FileFormatters
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -258,12 +259,12 @@ class FileRepository(
         isCancelled: () -> Boolean = { false },
         onProgress: (com.example.model.OperationProgress) -> Unit = {},
     ): Result<File> = withContext(Dispatchers.IO) {
-        runCatching { archiveManager.createZip(sourcePaths, destZipPath, isCancelled, onProgress) }
+        runCatching { archiveManager.createZip(sourcePaths, destZipPath, { isCancelled() || !isActive }, onProgress) }
     }
 
     suspend fun listArchiveEntries(archivePath: String, password: String? = null): Result<List<ArchiveEntry>> =
         withContext(Dispatchers.IO) {
-            runCatching { archiveManager.listEntries(archivePath, password) }
+            runCatching { archiveManager.listEntries(archivePath, password) { !isActive } }
         }
 
     suspend fun extractArchive(
@@ -275,7 +276,7 @@ class FileRepository(
         onProgress: (com.example.model.OperationProgress) -> Unit = {},
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
-            archiveManager.extract(archivePath, destDirPath, selectedEntries, password, isCancelled, onProgress)
+            archiveManager.extract(archivePath, destDirPath, selectedEntries, password, { isCancelled() || !isActive }, onProgress)
         }
     }
 

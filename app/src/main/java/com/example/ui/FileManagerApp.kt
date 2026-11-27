@@ -74,6 +74,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -291,12 +292,14 @@ fun FileManagerApp(
                     snackbarHostState.showSnackbar(msg)
                 }
             }
-            LaunchedEffect(archiveBrowserTarget) {
+            var archiveUnlockPassword by remember(archiveBrowserTarget) { mutableStateOf<String?>(null) }
+            var archiveUnlockAttempt by remember(archiveBrowserTarget) { mutableIntStateOf(0) }
+            LaunchedEffect(archiveBrowserTarget, archiveUnlockAttempt) {
                 val target = archiveBrowserTarget ?: return@LaunchedEffect
                 archiveBrowserEntries = emptyList()
                 archiveBrowserError = null
                 archiveBrowserLoading = true
-                explorerViewModel.listArchiveEntries(target.second)
+                explorerViewModel.listArchiveEntries(target.second, archiveUnlockPassword)
                     .onSuccess { archiveBrowserEntries = it }
                     .onFailure { archiveBrowserError = it.message ?: "تعذر قراءة محتويات الأرشيف" }
                 archiveBrowserLoading = false
@@ -1178,6 +1181,10 @@ fun FileManagerApp(
                     isLoading = archiveBrowserLoading,
                     errorMessage = archiveBrowserError,
                     onDismiss = { archiveBrowserTarget = null },
+                    onUnlock = {
+                        archiveUnlockPassword = it
+                        archiveUnlockAttempt++
+                    },
                     onExtract = { selected, destination, password ->
                         explorerViewModel.extractArchive(sourcePaneId, archivePath, destination, selected, password)
                         archiveBrowserTarget = null
