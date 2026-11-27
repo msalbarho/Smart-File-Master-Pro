@@ -79,6 +79,7 @@ import com.example.model.FileItem
 import com.example.model.PaneId
 import com.example.ui.theme.DangerRed
 import com.example.ui.theme.LocalAppColors
+import com.example.ui.theme.LocalSkySurfaceStyle
 import com.example.ui.theme.NotoSansArabicFontFamily
 import com.example.ui.theme.RobotoFontFamily
 import com.example.util.FileFormatters
@@ -105,8 +106,9 @@ fun ExplorerTopBar(
     onSelectionMore: () -> Unit,
 ) {
     val appColors = LocalAppColors.current
+    val skySurfaceStyle = LocalSkySurfaceStyle.current
     Surface(
-        color = appColors.topBar,
+        color = skySurfaceStyle.topBarSurface,
         contentColor = appColors.onTopBar,
         shadowElevation = 2.dp,
     ) {
@@ -361,12 +363,13 @@ fun BreadcrumbBar(
         scrollState.animateScrollTo(scrollState.maxValue)
     }
 
+    val skySurfaceStyle = LocalSkySurfaceStyle.current
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(if (compact) 36.dp else 42.dp)
-                .background(appColors.listSurface)
+                .background(skySurfaceStyle.headerStripSurface)
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -462,7 +465,8 @@ fun FileItemRow(
     modifier: Modifier = Modifier,
 ) {
     val appColors = LocalAppColors.current
-    val rowBg = if (isSelected) appColors.selectionBg else appColors.listSurface
+    val skySurfaceStyle = LocalSkySurfaceStyle.current
+    val rowBg = if (isSelected) skySurfaceStyle.selectionSurface else Color.Transparent
     val iconSize: Dp = if (compact) 28.dp else 36.dp
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -638,6 +642,7 @@ fun FileActionBottomSheet(
     paneId: PaneId,
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
+    onOpenWith: () -> Unit = {},
     onCopy: () -> Unit,
     onMove: () -> Unit,
     onRename: () -> Unit,
@@ -703,6 +708,11 @@ fun FileActionBottomSheet(
 
             SheetActionRow(Icons.Rounded.OpenInNew, stringResource(R.string.action_open)) {
                 onDismiss(); onOpen()
+            }
+            if (!item.isDirectory) {
+                SheetActionRow(Icons.Rounded.OpenInNew, stringResource(R.string.action_open_with)) {
+                    onDismiss(); onOpenWith()
+                }
             }
             SheetActionRow(Icons.Rounded.ContentCopy, copyLabel) {
                 onDismiss(); onCopy()

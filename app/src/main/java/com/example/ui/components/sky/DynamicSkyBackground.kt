@@ -133,6 +133,8 @@ fun DynamicSkyBackground(
         }
     }
 
+    var shaderFailed by remember { mutableStateOf(false) }
+
     val agslShader = remember(isLowRamDevice) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !isLowRamDevice) {
             SkyAgslShader.tryCreateShader()
@@ -141,10 +143,10 @@ fun DynamicSkyBackground(
         }
     }
 
-    val backend = remember(agslShader, isLowRamDevice) {
+    val backend = remember(agslShader, isLowRamDevice, shaderFailed) {
         SkyBackendSelector.selectBackend(
             sdkInt = Build.VERSION.SDK_INT,
-            runtimeShaderAvailable = agslShader != null,
+            runtimeShaderAvailable = agslShader != null && !shaderFailed,
             forceLightweightFallback = isLowRamDevice,
         )
     }
@@ -172,8 +174,6 @@ fun DynamicSkyBackground(
         intensity = intensity,
     )
 
-    var shaderFailed by remember { mutableStateOf(false) }
-
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -183,7 +183,7 @@ fun DynamicSkyBackground(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag(
-                    if (backend == SkyRenderingBackend.AGSL_SHADER && !shaderFailed) "sky_backend_agsl"
+                    if (backend == SkyRenderingBackend.AGSL_SHADER) "sky_backend_agsl"
                     else "sky_backend_canvas"
                 ),
         ) {
@@ -191,10 +191,10 @@ fun DynamicSkyBackground(
             val unusedTick = frameTick
             if (unusedTick < 0) return@Canvas
 
-            if (backend == SkyRenderingBackend.AGSL_SHADER &&
+            if (!shaderFailed &&
+                backend == SkyRenderingBackend.AGSL_SHADER &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                agslShader != null &&
-                !shaderFailed
+                agslShader != null
             ) {
                 val drawnWithShader = runCatching {
                     val brush = SkyAgslShader.updateAndCreateBrush(
@@ -224,6 +224,79 @@ fun DynamicSkyBackground(
             )
         }
 
+        content()
+    }
+}
+
+/**
+ * Lightweight preview renderer for SettingsScreen so it does not spin up a second
+ * RuntimeShader, lifecycle observer, or independent animation loop while the root
+ * DynamicSkyBackground is already running.
+ */
+@Composable
+fun DynamicSkyPreview(
+    isDarkTheme: Boolean,
+    enabled: Boolean,
+    intensity: Float,
+    modifier: Modifier = Modifier,
+    sceneConfig: SkySceneConfig = SkySceneConfig(),
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val appColors = LocalAppColors.current
+    if (!enabled) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(appColors.background)
+                .testTag("solid_default_background_preview"),
+        ) {
+            content()
+        }
+        return
+    }
+
+    val nightProgress by animateFloatAsState(
+        targetValue = if (isDarkTheme) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = 450,
+            easing = FastOutSlowInEasing,
+        ),
+        label = "sky_preview_day_night",
+    )
+
+    val cachedTextures by produceState<CachedSkyTextures?>(
+        initialValue = null,
+        key1 = sceneConfig.sceneSeed,
+    ) {
+        value = ProceduralCloudTextureCache.getOrCreate(
+            seed = sceneConfig.sceneSeed,
+            lightweight = true,
+        )
+    }
+
+    val stars = remember(sceneConfig.sceneSeed) {
+        ProceduralSkyNoise.generateStars(seed = sceneConfig.sceneSeed)
+    }
+
+    val atmosphere = resolveSkyAtmosphere(
+        nightProgress = nightProgress,
+        intensity = intensity,
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("dynamic_sky_preview"),
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawProceduralCanvasSky(
+                atmosphere = atmosphere,
+                worldTimeSeconds = 18f,
+                sceneConfig = sceneConfig,
+                textures = cachedTextures,
+                stars = stars,
+            )
+        }
         content()
     }
 }

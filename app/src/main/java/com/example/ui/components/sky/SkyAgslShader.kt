@@ -174,7 +174,16 @@ internal object SkyAgslShader {
         }
     """
 
+    @Volatile
+    internal var shaderFactoryOverrideForTest: (() -> RuntimeShader?)? = null
+
+    @Volatile
+    internal var brushFactoryOverrideForTest: (() -> ShaderBrush)? = null
+
     fun tryCreateShader(): RuntimeShader? {
+        shaderFactoryOverrideForTest?.let { factory ->
+            return runCatching { factory() }.getOrNull()
+        }
         return runCatching { RuntimeShader(AGSL_SOURCE) }.getOrNull()
     }
 
@@ -186,6 +195,7 @@ internal object SkyAgslShader {
         atmosphere: SkyAtmosphereState,
         seed: Int,
     ): ShaderBrush {
+        brushFactoryOverrideForTest?.let { return it() }
         shader.setFloatUniform("uResolution", widthPx.coerceAtLeast(1f), heightPx.coerceAtLeast(1f))
         shader.setFloatUniform("uTime", worldTimeSeconds)
         shader.setFloatUniform("uNight", atmosphere.nightProgress)

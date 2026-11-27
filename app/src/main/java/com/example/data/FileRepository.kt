@@ -344,11 +344,16 @@ class FileRepository(
 
     private fun File.toFileItem(showHidden: Boolean): FileItem {
         val isDir = isDirectory
-        val ext = if (isDir) "" else extension.lowercase(Locale.ROOT)
+        val ext = if (isDir) "" else FileCategory.extractCompoundExtension(name)
         val count = if (isDir) {
             listFiles()?.count { showHidden || !it.isHidden } ?: 0
         } else {
             0
+        }
+        val mimeHint = if (!isDir && (ext.isEmpty() || FileCategory.fromExtension(ext, false) == FileCategory.UNKNOWN)) {
+            runCatching { java.net.URLConnection.guessContentTypeFromName(name) }.getOrNull()
+        } else {
+            null
         }
         return FileItem(
             path = absolutePath,
@@ -358,7 +363,7 @@ class FileRepository(
             lastModifiedMillis = lastModified(),
             childCount = count,
             extension = ext,
-            category = FileCategory.fromExtension(ext, isDir),
+            category = FileCategory.fromNameAndMime(name, isDir, mimeHint),
             isHidden = isHidden || name.startsWith("."),
             isReadable = canRead(),
             isWritable = canWrite(),

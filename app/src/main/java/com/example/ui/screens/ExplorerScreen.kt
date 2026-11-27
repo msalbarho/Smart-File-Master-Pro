@@ -97,9 +97,13 @@ import com.example.ui.components.BreadcrumbBar
 import com.example.ui.components.ContextualSelectionBottomBar
 import com.example.ui.components.FileItemRow
 import com.example.ui.theme.LocalAppColors
+import com.example.ui.theme.LocalSkySurfaceStyle
 import com.example.ui.theme.NotoSansArabicFontFamily
 import com.example.ui.theme.RobotoFontFamily
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 
 @Composable
 fun ExplorerScreen(
@@ -156,8 +160,7 @@ fun ExplorerScreen(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val collapseDualForUltraNarrow = maxWidth < 600.dp && maximizedPane == null
-        val renderDualPane = displayMode == ExplorerDisplayMode.DUAL_PANE && !collapseDualForUltraNarrow
+        val renderDualPane = displayMode == ExplorerDisplayMode.DUAL_PANE
 
         Column(modifier = Modifier.fillMaxSize()) {
             if (!hasAllFilesAccess) {
@@ -250,10 +253,11 @@ fun ExplorerScreen(
 @Composable
 private fun CompactPermissionBanner(onGrantClick: () -> Unit) {
     val appColors = LocalAppColors.current
+    val skySurfaceStyle = LocalSkySurfaceStyle.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(appColors.selectionBg)
+            .background(skySurfaceStyle.selectionSurface)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -297,6 +301,7 @@ private fun ClipboardActionBar(
     onClear: () -> Unit,
 ) {
     val appColors = LocalAppColors.current
+    val skySurfaceStyle = LocalSkySurfaceStyle.current
     val labelRes = if (clipboardState.isMove) R.string.clipboard_cut_label else R.string.clipboard_copy_label
     val opposite = oppositePane(activePaneId)
     val oppositeRes = if (opposite == PaneId.A) R.string.clipboard_paste_opposite_a else R.string.clipboard_paste_opposite_b
@@ -304,7 +309,7 @@ private fun ClipboardActionBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(appColors.selectionBg)
+            .background(skySurfaceStyle.selectionSurface)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -372,8 +377,10 @@ private fun SinglePaneContent(
     modifier: Modifier = Modifier,
 ) {
     val appColors = LocalAppColors.current
+    val skySurfaceStyle = LocalSkySurfaceStyle.current
     val orderedIds = remember(paneOrder) { orderedPaneIds(paneOrder) }
     val activePaneIdUpdated by rememberUpdatedState(activePaneId)
+    val onActivatePaneUpdated by rememberUpdatedState(onActivatePane)
     val targetPage = orderedIds.indexOf(activePaneId).coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = targetPage, pageCount = { orderedIds.size })
     val activePane = if (activePaneId == PaneId.A) paneA else paneB
@@ -385,12 +392,15 @@ private fun SinglePaneContent(
     }
 
     LaunchedEffect(pagerState, orderedIds) {
-        snapshotFlow { pagerState.settledPage }
+        snapshotFlow { pagerState.settledPage to pagerState.isScrollInProgress }
+            .filter { (_, isScrolling) -> !isScrolling }
+            .map { (page, _) -> page }
             .distinctUntilChanged()
+            .drop(1)
             .collect { page ->
                 val settledId = orderedIds.getOrNull(page)
                 if (settledId != null && settledId != activePaneIdUpdated) {
-                    onActivatePane(settledId)
+                    onActivatePaneUpdated(settledId)
                 }
             }
     }
@@ -401,7 +411,7 @@ private fun SinglePaneContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(38.dp)
-                .background(appColors.topBar),
+                .background(skySurfaceStyle.topBarSurface),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             orderedIds.forEach { id ->
@@ -503,6 +513,7 @@ private fun SinglePanePage(
     onItemMoreClick: (FileItem) -> Unit,
 ) {
     val appColors = LocalAppColors.current
+    val skySurfaceStyle = LocalSkySurfaceStyle.current
     var showRootMenu by remember { mutableStateOf(false) }
     val canGoBack = pane.backStack.isNotEmpty() || (pane.currentPath != pane.rootPath && pane.rootPath.isNotEmpty())
     val canGoForward = pane.forwardStack.isNotEmpty()
@@ -511,7 +522,7 @@ private fun SinglePanePage(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(appColors.listSurface)
+                .background(skySurfaceStyle.headerStripSurface)
                 .padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -656,6 +667,7 @@ private fun DualPaneContent(
     modifier: Modifier = Modifier,
 ) {
     val appColors = LocalAppColors.current
+    val skySurfaceStyle = LocalSkySurfaceStyle.current
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val orderedIds = remember(paneOrder) { orderedPaneIds(paneOrder) }
@@ -673,7 +685,7 @@ private fun DualPaneContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(42.dp)
-                    .background(appColors.topBar),
+                    .background(skySurfaceStyle.topBarSurface),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (maximizedPane != null) {
@@ -803,7 +815,7 @@ private fun DualPaneContent(
                             modifier = Modifier
                                 .width(12.dp)
                                 .fillMaxHeight()
-                                .background(appColors.background)
+                                .background(skySurfaceStyle.headerStripSurface)
                                 .pointerInput(layoutDirection, totalWidthPx, minFrac) {
                                     detectHorizontalDragGestures(
                                         onHorizontalDrag = { change, dragAmount ->
@@ -964,13 +976,13 @@ private fun DualSinglePaneColumn(
     modifier: Modifier = Modifier,
 ) {
     val appColors = LocalAppColors.current
+    val skySurfaceStyle = LocalSkySurfaceStyle.current
     var showRootMenu by remember { mutableStateOf(false) }
     val canGoBack = pane.backStack.isNotEmpty() || (pane.currentPath != pane.rootPath && pane.rootPath.isNotEmpty())
     val canGoForward = pane.forwardStack.isNotEmpty()
 
     Column(
         modifier = modifier
-            .background(if (isActive) appColors.listSurface else appColors.background)
             .border(
                 width = if (isActive) 1.5.dp else 0.dp,
                 color = if (isActive) appColors.activeAccent.copy(alpha = 0.55f) else Color.Transparent,
@@ -981,7 +993,7 @@ private fun DualSinglePaneColumn(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(if (isActive) appColors.selectionBg.copy(alpha = 0.55f) else appColors.listSurface)
+                .background(if (isActive) skySurfaceStyle.selectionSurface.copy(alpha = 0.55f) else skySurfaceStyle.headerStripSurface)
                 .padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1093,6 +1105,7 @@ private fun DualSinglePaneColumn(
                 selectedPaths = pane.selectedPaths,
                 isSelectionMode = pane.isSelectionMode,
                 compact = compact,
+                isActive = isActive,
                 onItemClick = {
                     onActivate()
                     onItemClick(it)
@@ -1111,6 +1124,7 @@ private fun DualSinglePaneColumn(
             PaneFileList(
                 pane = pane,
                 compact = compact,
+                isActive = isActive,
                 onScrollPositionChanged = onScrollPositionChanged,
                 onItemClick = {
                     onActivate()
@@ -1134,6 +1148,7 @@ private fun DualSinglePaneColumn(
 private fun PaneFileList(
     pane: PaneState,
     compact: Boolean,
+    isActive: Boolean = true,
     onScrollPositionChanged: (Int, Int) -> Unit,
     onItemClick: (FileItem) -> Unit,
     onItemLongClick: (FileItem) -> Unit,
@@ -1141,10 +1156,12 @@ private fun PaneFileList(
     modifier: Modifier = Modifier,
 ) {
     val appColors = LocalAppColors.current
+    val skySurfaceStyle = LocalSkySurfaceStyle.current
+    val listBg = if (isActive) skySurfaceStyle.listSurface else skySurfaceStyle.inactivePaneSurface
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(appColors.listSurface),
+            .background(listBg),
     ) {
         when {
             pane.isLoading -> {
@@ -1245,14 +1262,17 @@ private fun SearchResultList(
     selectedPaths: Set<String>,
     isSelectionMode: Boolean,
     compact: Boolean,
+    isActive: Boolean = true,
     onItemClick: (FileItem) -> Unit,
     onItemLongClick: (FileItem) -> Unit,
     onItemMoreClick: (FileItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val appColors = LocalAppColors.current
+    val skySurfaceStyle = LocalSkySurfaceStyle.current
+    val listBg = if (isActive) skySurfaceStyle.listSurface else skySurfaceStyle.inactivePaneSurface
     if (results.isEmpty()) {
-        Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(modifier = modifier.fillMaxWidth().background(listBg), contentAlignment = Alignment.Center) {
             Text(
                 text = "لا توجد نتائج مطابقة",
                 fontFamily = NotoSansArabicFontFamily,
@@ -1261,7 +1281,7 @@ private fun SearchResultList(
             )
         }
     } else {
-        LazyColumn(modifier = modifier.fillMaxWidth().background(appColors.listSurface)) {
+        LazyColumn(modifier = modifier.fillMaxWidth().background(listBg)) {
             items(results, key = { it.path }) { item ->
                 FileItemRow(
                     item = item,
@@ -1288,11 +1308,12 @@ private fun DualPaneBottomToolbar(
     onMore: () -> Unit,
 ) {
     val appColors = LocalAppColors.current
+    val skySurfaceStyle = LocalSkySurfaceStyle.current
     val copyLabel = stringResource(if (activePaneId == PaneId.A) R.string.action_copy_to_b else R.string.action_copy_to_a)
     val moveLabel = stringResource(if (activePaneId == PaneId.A) R.string.action_move_to_b else R.string.action_move_to_a)
 
     Surface(
-        color = appColors.listSurface,
+        color = skySurfaceStyle.bottomBarSurface,
         contentColor = appColors.textPrimary,
         shadowElevation = 4.dp,
     ) {

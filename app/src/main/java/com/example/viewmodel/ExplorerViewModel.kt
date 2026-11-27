@@ -65,12 +65,12 @@ class ExplorerViewModel @JvmOverloads constructor(
     private val _hasAllFilesAccess = MutableStateFlow(fileRepository.hasAllFilesAccess())
     val hasAllFilesAccess: StateFlow<Boolean> = _hasAllFilesAccess.asStateFlow()
 
-    private val _displayMode = MutableStateFlow(ExplorerDisplayMode.SINGLE_PANE)
+    private val _displayMode = MutableStateFlow(ExplorerDisplayMode.DUAL_PANE)
     val displayMode: StateFlow<ExplorerDisplayMode> = _displayMode.asStateFlow()
 
     val isDualPane: StateFlow<Boolean> = _displayMode
         .map { it == ExplorerDisplayMode.DUAL_PANE }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     private val _paneOrder = MutableStateFlow(PaneOrder.A_FIRST)
     val paneOrder: StateFlow<PaneOrder> = _paneOrder.asStateFlow()

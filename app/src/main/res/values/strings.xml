@@ -37,14 +37,23 @@
     <string name="empty_folder">المجلد فارغ</string>
     <string name="permission_banner_text">يلزم إذن الوصول إلى جميع الملفات لاستعراض ذاكرة الجهاز بالكامل</string>
 
-    <string name="apps_user_tab">تطبيقات المستخدم</string>
-    <string name="apps_system_tab">تطبيقات النظام</string>
-    <string name="apps_apk_tab">ملفات APK</string>
-    <string name="app_export_apk">تصدير ملف APK</string>
-    <string name="app_info">تفاصيل التطبيق</string>
-    <string name="app_open">فتح التطبيق</string>
+    <string name="apps_user_tab">المستخدم</string>
+    <string name="apps_system_tab">النظام</string>
+    <string name="apps_all_tab">الكل</string>
+    <string name="apps_apk_tab">المحفوظة</string>
+    <string name="app_export_apk">استخراج APK / APKS</string>
+    <string name="app_export_split_bundle">تصدير حزمة كاملة (.apks)</string>
+    <string name="app_info">معلومات التطبيق</string>
+    <string name="app_open">تشغيل التطبيق</string>
+    <string name="app_not_launchable">لا يدعم التشغيل المباشر</string>
     <string name="app_uninstall">إلغاء التثبيت</string>
     <string name="app_share_details">مشاركة تفاصيل التطبيق</string>
+    <string name="app_export_folder_label">مجلد التصدير:</string>
+    <string name="app_choose_export_folder">تغيير المجلد</string>
+    <string name="app_export_complete_title">اكتمل التصدير</string>
+    <string name="app_export_share_now">مشاركة الملف</string>
+    <string name="app_split_badge">Split APK</string>
+    <string name="app_single_badge">APK مفرد</string>
 
     <string name="cd_back">رجوع</string>
     <string name="cd_menu">القائمة</string>
@@ -146,4 +155,21 @@
     <string name="setting_sky_intensity_subtitle">التحكم بدرجة وضوح السماء خلف القوائم مع الحفاظ على التباين</string>
     <string name="setting_sky_preview_label">معاينة المشهد الجوي المباشر</string>
     <string name="dual_pane_narrow_hint">العرض المزدوج المتزامن يعمل تلقائياً على الشاشات العريضة؛ مرّر للتنقل بين اللوحتين A و B</string>
+
+    <!-- Phase 05: Internal File Viewers and Media Players -->
+    <string name="action_open_with">فتح باستخدام…</string>
+    <string name="err_no_external_app">لا يوجد تطبيق خارجي متوافق لفتح هذا الملف</string>
+    <string name="cd_previous_track">السابق</string>
+    <string name="cd_next_track">التالي</string>
+    <string name="cd_stop_playback">إيقاف التشغيل</string>
+    <string name="cd_shuffle">تشغيل عشوائي</string>
+    <string name="cd_repeat">تكرار</string>
+    <string name="audio_unknown_artist">فنان غير معروف</string>
+    <string name="audio_channel_name">تشغيل الصوتيات</string>
+    <string name="pdf_jump_to_page">الانتقال إلى صفحة</string>
+    <string name="pdf_encrypted_error">هذا المستند محمي بكلمة مرور أو مشفر ولا يمكن عرضه داخلياً</string>
+    <string name="text_copy_all">نسخ النص</string>
+    <string name="text_line_numbers">أرقام الأسطر</string>
+    <string name="text_word_wrap">التفاف النص</string>
+    <string name="text_encoding_label">الترميز</string>
 </resources>

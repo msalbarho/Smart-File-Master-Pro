@@ -2,11 +2,13 @@ package com.example.ui
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -126,11 +128,16 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.LocalAppColors
 import com.example.ui.theme.NotoSansArabicFontFamily
 import com.example.ui.theme.SmartFileMasterTheme
+import com.example.media.AudioPlaybackController
+import com.example.ui.viewers.AudioPlayerScreen
 import com.example.ui.viewers.ImageViewerScreen
+import com.example.ui.viewers.MiniAudioPlayerBar
 import com.example.ui.viewers.PdfViewerScreen
 import com.example.ui.viewers.TextViewerScreen
 import com.example.ui.viewers.VideoPlayerScreen
 import com.example.util.FileFormatters
+import com.example.util.FileOpenTarget
+import com.example.util.ViewerRouting
 import com.example.viewmodel.AppManagerViewModel
 import com.example.viewmodel.ExplorerViewModel
 import com.example.viewmodel.TreeViewModel
@@ -148,7 +155,8 @@ private object Routes {
 private sealed class ActiveViewer {
     data class Pdf(val path: String) : ActiveViewer()
     data class Images(val paths: List<String>, val initialPath: String) : ActiveViewer()
-    data class Video(val path: String) : ActiveViewer()
+    data class Video(val paths: List<String>, val initialPath: String) : ActiveViewer()
+    data object Audio : ActiveViewer()
     data class Text(val path: String) : ActiveViewer()
 }
 
@@ -201,6 +209,12 @@ fun FileManagerApp(
             val recoveryReport by explorerViewModel.recoveryReport.collectAsStateWithLifecycle()
 
             var activeViewer by remember { mutableStateOf<ActiveViewer?>(null) }
+            val audioController = remember(context) { AudioPlaybackController.getInstance(context) }
+            val audioState by audioController.state.collectAsStateWithLifecycle()
+
+            val postNotificationsLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission(),
+            ) { /* Playback runs even if notification permission is declined */ }
 
             // Dialogs & Menus state
             var actionSheetTarget by remember { mutableStateOf<Pair<PaneId, FileItem>?>(null) }
@@ -271,27 +285,49 @@ fun FileManagerApp(
                 }
             }
 
-            fun openFileItem(paneId: PaneId, item: FileItem) {
-                if (item.isDirectory) {
-                    explorerViewModel.openDirectory(paneId, item.path)
-                    return
-                }
-                when (item.category) {
-                    FileCategory.PDF -> activeViewer = ActiveViewer.Pdf(item.path)
-                    FileCategory.IMAGE -> {
-                        val paneItems = explorerViewModel.getPane(paneId).items
-                        val allImages = paneItems.filter { it.category == FileCategory.IMAGE }.map { it.path }
-                        activeViewer = ActiveViewer.Images(allImages, item.path)
+            fun openExternalChooser(file: File) {
+                val opened = FileFormatters.openFileExternally(context, file)
+                if (!opened) {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(context.getString(R.string.err_no_external_app))
                     }
-                    FileCategory.VIDEO -> activeViewer = ActiveViewer.Video(item.path)
-                    FileCategory.TEXT, FileCategory.CODE -> activeViewer = ActiveViewer.Text(item.path)
-                    else -> {
-                        val opened = FileFormatters.openFileExternally(context, File(item.path))
-                        if (!opened) {
-                            scope.launch {
-                                snackbarHostState.showSnackbar("لا يوجد تطبيق مثبت لفتح هذا النوع من الملفات")
-                            }
+                }
+            }
+
+            fun openFileItem(paneId: PaneId, item: FileItem) {
+                when (ViewerRouting.resolveFileOpenTarget(item)) {
+                    FileOpenTarget.DIRECTORY -> {
+                        explorerViewModel.openDirectory(paneId, item.path)
+                    }
+                    FileOpenTarget.IMAGE -> {
+                        val paneItems = explorerViewModel.getPane(paneId).items
+                        val allImages = paneItems.filter { it.category == FileCategory.IMAGE && !it.isDirectory }.map { it.path }
+                        activeViewer = ActiveViewer.Images(allImages.ifEmpty { listOf(item.path) }, item.path)
+                    }
+                    FileOpenTarget.VIDEO -> {
+                        val paneItems = explorerViewModel.getPane(paneId).items
+                        val allVideos = paneItems.filter { it.category == FileCategory.VIDEO && !it.isDirectory }.map { it.path }
+                        activeViewer = ActiveViewer.Video(allVideos.ifEmpty { listOf(item.path) }, item.path)
+                    }
+                    FileOpenTarget.AUDIO -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            postNotificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
+                        val paneItems = explorerViewModel.getPane(paneId).items
+                        val allAudios = paneItems.filter { it.category == FileCategory.AUDIO && !it.isDirectory }.map { it.path }
+                        audioController.playPlaylist(allAudios.ifEmpty { listOf(item.path) }, item.path)
+                        activeViewer = ActiveViewer.Audio
+                    }
+                    FileOpenTarget.PDF -> {
+                        activeViewer = ActiveViewer.Pdf(item.path)
+                    }
+                    FileOpenTarget.TEXT -> {
+                        activeViewer = ActiveViewer.Text(item.path)
+                    }
+                    FileOpenTarget.EXTERNAL -> {
+                        openExternalChooser(File(item.path))
                     }
                 }
             }
@@ -309,45 +345,10 @@ fun FileManagerApp(
             val navBackStackEntry by navController.currentBackStackEntryAsState()
             val currentRoute = navBackStackEntry?.destination?.route ?: Routes.EXPLORER
 
-            // Fullscreen Built-in Viewers overlay
-            when (val viewer = activeViewer) {
-                is ActiveViewer.Pdf -> {
-                    PdfViewerScreen(
-                        filePath = viewer.path,
-                        onBack = { activeViewer = null },
-                    )
-                    return@SmartFileMasterTheme
-                }
-                is ActiveViewer.Images -> {
-                    ImageViewerScreen(
-                        imagePaths = viewer.paths,
-                        initialPath = viewer.initialPath,
-                        onDeleteFile = { path -> explorerViewModel.deletePaths(activePaneId, listOf(path)) },
-                        onBack = { activeViewer = null },
-                    )
-                    return@SmartFileMasterTheme
-                }
-                is ActiveViewer.Video -> {
-                    VideoPlayerScreen(
-                        filePath = viewer.path,
-                        onBack = { activeViewer = null },
-                    )
-                    return@SmartFileMasterTheme
-                }
-                is ActiveViewer.Text -> {
-                    TextViewerScreen(
-                        filePath = viewer.path,
-                        onSaved = { explorerViewModel.reloadPane(activePaneId) },
-                        onBack = { activeViewer = null },
-                    )
-                    return@SmartFileMasterTheme
-                }
-                null -> Unit
-            }
-
+            Box(modifier = Modifier.fillMaxSize()) {
             ModalNavigationDrawer(
                 drawerState = drawerState,
-                gesturesEnabled = currentRoute == Routes.EXPLORER,
+                gesturesEnabled = currentRoute == Routes.EXPLORER && activeViewer == null,
                 drawerContent = {
                     ModalDrawerSheet(
                         drawerContainerColor = skySurfaceStyle.listSurface,
@@ -442,49 +443,60 @@ fun FileManagerApp(
                             containerColor = skySurfaceStyle.screenBackdrop,
                             contentWindowInsets = WindowInsets(0, 0, 0, 0),
                             bottomBar = {
-                                if (!useRail) {
-                                    NavigationBar(
-                                        containerColor = skySurfaceStyle.bottomBarSurface,
-                                        contentColor = appColors.textPrimary,
-                                        tonalElevation = 0.dp,
-                                        modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
-                                    ) {
-                                        tabs.forEach { tab ->
-                                            val selected = currentRoute == tab.route
-                                            NavigationBarItem(
-                                                selected = selected,
-                                                onClick = {
-                                                    if (currentRoute != tab.route) {
-                                                        navController.navigate(tab.route) {
-                                                            popUpTo(Routes.EXPLORER) { saveState = true }
-                                                            launchSingleTop = true
-                                                            restoreState = true
+                                Column {
+                                    if (audioState.currentTrackPath != null && activeViewer !is ActiveViewer.Audio) {
+                                        MiniAudioPlayerBar(
+                                            state = audioState,
+                                            onOpenFullPlayer = { activeViewer = ActiveViewer.Audio },
+                                            onTogglePlayPause = { audioController.togglePlayPause() },
+                                            onNext = { audioController.skipToNext() },
+                                            onStop = { audioController.stopAndRelease() },
+                                        )
+                                    }
+                                    if (!useRail) {
+                                        NavigationBar(
+                                            containerColor = skySurfaceStyle.bottomBarSurface,
+                                            contentColor = appColors.textPrimary,
+                                            tonalElevation = 0.dp,
+                                            modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
+                                        ) {
+                                            tabs.forEach { tab ->
+                                                val selected = currentRoute == tab.route
+                                                NavigationBarItem(
+                                                    selected = selected,
+                                                    onClick = {
+                                                        if (currentRoute != tab.route) {
+                                                            navController.navigate(tab.route) {
+                                                                popUpTo(Routes.EXPLORER) { saveState = true }
+                                                                launchSingleTop = true
+                                                                restoreState = true
+                                                            }
                                                         }
-                                                    }
-                                                },
-                                                icon = {
-                                                    Icon(
-                                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                        contentDescription = stringResource(tab.labelRes),
-                                                    )
-                                                },
-                                                label = {
-                                                    Text(
-                                                        text = stringResource(tab.labelRes),
-                                                        fontFamily = NotoSansArabicFontFamily,
-                                                        fontSize = 11.sp,
-                                                        maxLines = 1,
-                                                    )
-                                                },
-                                                colors = NavigationBarItemDefaults.colors(
-                                                    selectedIconColor = appColors.activeAccent,
-                                                    selectedTextColor = appColors.activeAccent,
-                                                    indicatorColor = skySurfaceStyle.selectionSurface,
-                                                    unselectedIconColor = appColors.textSecondary,
-                                                    unselectedTextColor = appColors.textSecondary,
-                                                ),
-                                                modifier = Modifier.testTag(tab.testTag),
-                                            )
+                                                    },
+                                                    icon = {
+                                                        Icon(
+                                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                            contentDescription = stringResource(tab.labelRes),
+                                                        )
+                                                    },
+                                                    label = {
+                                                        Text(
+                                                            text = stringResource(tab.labelRes),
+                                                            fontFamily = NotoSansArabicFontFamily,
+                                                            fontSize = 11.sp,
+                                                            maxLines = 1,
+                                                        )
+                                                    },
+                                                    colors = NavigationBarItemDefaults.colors(
+                                                        selectedIconColor = appColors.activeAccent,
+                                                        selectedTextColor = appColors.activeAccent,
+                                                        indicatorColor = skySurfaceStyle.selectionSurface,
+                                                        unselectedIconColor = appColors.textSecondary,
+                                                        unselectedTextColor = appColors.textSecondary,
+                                                    ),
+                                                    modifier = Modifier.testTag(tab.testTag),
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -552,7 +564,8 @@ fun FileManagerApp(
                                 ) {
                                     composable(Routes.EXPLORER) {
                                         val activePane = if (activePaneId == PaneId.A) paneA else paneB
-                                        val hasBlockingOverlay = drawerState.isOpen ||
+                                        val hasBlockingOverlay = activeViewer != null ||
+                                            drawerState.isOpen ||
                                             actionSheetTarget != null ||
                                             showExplorerOverflow ||
                                             showSelectionOverflow ||
@@ -854,7 +867,13 @@ fun FileManagerApp(
                                             selectedPath = selectedTreePath,
                                             onToggleRootExpand = { treeViewModel.toggleRootExpand(it) },
                                             onToggleFolderExpand = { r, f -> treeViewModel.toggleFolderExpand(r, f) },
-                                            onSelectFolder = { treeViewModel.selectFolder(it) },
+                                            onSelectFolder = { path ->
+                                                treeViewModel.selectFolder(path)
+                                                explorerViewModel.openDirectory(activePaneId, path)
+                                                navController.navigate(Routes.EXPLORER) {
+                                                    popUpTo(Routes.EXPLORER) { inclusive = true }
+                                                }
+                                            },
                                             onOpenInExplorer = { path ->
                                                 explorerViewModel.openDirectory(activePaneId, path)
                                                 navController.navigate(Routes.EXPLORER) {
@@ -874,6 +893,9 @@ fun FileManagerApp(
                                         val appSearchQuery by appManagerViewModel.searchQuery.collectAsStateWithLifecycle()
                                         val sortOption by appManagerViewModel.sortOption.collectAsStateWithLifecycle()
                                         val selectedPackages by appManagerViewModel.selectedPackages.collectAsStateWithLifecycle()
+                                        val exportDirectoryPath by appManagerViewModel.exportDirectoryPath.collectAsStateWithLifecycle()
+                                        val exportProgress by appManagerViewModel.exportProgress.collectAsStateWithLifecycle()
+                                        val lastExportResult by appManagerViewModel.lastExportResult.collectAsStateWithLifecycle()
 
                                         AppManagerScreen(
                                             userApps = userApps,
@@ -884,11 +906,29 @@ fun FileManagerApp(
                                             searchQuery = appSearchQuery,
                                             sortOption = sortOption,
                                             selectedPackages = selectedPackages,
+                                            exportDirectoryPath = exportDirectoryPath,
+                                            exportProgress = exportProgress,
+                                            lastExportResult = lastExportResult,
+                                            storageRoots = storageRoots,
+                                            paneAPath = paneA.currentPath,
+                                            paneBPath = paneB.currentPath,
+                                            onListSubfolders = { path ->
+                                                explorerViewModel.fileRepository.listDirectoryFoldersOnly(
+                                                    path = path,
+                                                    showHidden = settings.showHiddenFiles,
+                                                )
+                                            },
                                             onTabChange = { appManagerViewModel.setTab(it) },
                                             onSearchChange = { appManagerViewModel.setSearchQuery(it) },
                                             onSortChange = { appManagerViewModel.setSortOption(it) },
                                             onTogglePackageSelection = { appManagerViewModel.togglePackageSelection(it) },
                                             onClearSelection = { appManagerViewModel.clearSelection() },
+                                            onSelectExportDirectory = { dirPath ->
+                                                appManagerViewModel.setExportDirectory(dirPath)
+                                            },
+                                            onResetDefaultExportDirectory = {
+                                                appManagerViewModel.resetDefaultExportDirectory()
+                                            },
                                             onExportApk = { app ->
                                                 appManagerViewModel.exportApk(app) { exportedPath ->
                                                     explorerViewModel.refreshAffectedPanes(exportedPath)
@@ -899,6 +939,8 @@ fun FileManagerApp(
                                                     explorerViewModel.refreshAffectedPanes(*exportedPaths.toTypedArray())
                                                 }
                                             },
+                                            onCancelExport = { appManagerViewModel.cancelExport() },
+                                            onDismissExportResult = { appManagerViewModel.dismissExportResult() },
                                             onDeleteSavedApk = { path ->
                                                 appManagerViewModel.deleteSavedApk(path) { deletedPath ->
                                                     explorerViewModel.refreshAffectedPanes(deletedPath)
@@ -966,6 +1008,56 @@ fun FileManagerApp(
                 }
             }
 
+            // Fullscreen Built-in Viewers overlay (keeps Explorer/NavHost mounted underneath to preserve paths, selections, and scroll positions)
+            when (val viewer = activeViewer) {
+                is ActiveViewer.Pdf -> {
+                    PdfViewerScreen(
+                        filePath = viewer.path,
+                        onBack = { activeViewer = null },
+                    )
+                }
+                is ActiveViewer.Images -> {
+                    ImageViewerScreen(
+                        imagePaths = viewer.paths,
+                        initialPath = viewer.initialPath,
+                        onDeleteFile = { path -> explorerViewModel.deletePaths(activePaneId, listOf(path)) },
+                        onBack = { activeViewer = null },
+                    )
+                }
+                is ActiveViewer.Video -> {
+                    VideoPlayerScreen(
+                        videoPaths = viewer.paths,
+                        initialPath = viewer.initialPath,
+                        onBack = { activeViewer = null },
+                    )
+                }
+                is ActiveViewer.Audio -> {
+                    AudioPlayerScreen(
+                        state = audioState,
+                        onTogglePlayPause = { audioController.togglePlayPause() },
+                        onSeekTo = { audioController.seekTo(it) },
+                        onPrevious = { audioController.skipToPrevious() },
+                        onNext = { audioController.skipToNext() },
+                        onSelectTrack = { audioController.selectTrackAt(it) },
+                        onToggleShuffle = { audioController.toggleShuffle() },
+                        onCycleRepeat = { audioController.cycleRepeatMode() },
+                        onStop = {
+                            audioController.stopAndRelease()
+                            activeViewer = null
+                        },
+                        onMinimize = { activeViewer = null },
+                    )
+                }
+                is ActiveViewer.Text -> {
+                    TextViewerScreen(
+                        filePath = viewer.path,
+                        onBack = { activeViewer = null },
+                    )
+                }
+                null -> Unit
+            }
+            }
+
             // Bottom Sheet for Single File/Folder Actions
             actionSheetTarget?.let { (paneId, item) ->
                 FileActionBottomSheet(
@@ -975,6 +1067,7 @@ fun FileManagerApp(
                     paneId = paneId,
                     onDismiss = { actionSheetTarget = null },
                     onOpen = { openFileItem(paneId, item) },
+                    onOpenWith = { openExternalChooser(File(item.path)) },
                     onCopy = {
                         if (isDualPane) {
                             explorerViewModel.copyToOppositePane(paneId, listOf(item.path))

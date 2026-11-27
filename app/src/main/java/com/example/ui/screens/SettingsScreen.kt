@@ -46,7 +46,9 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.AppSettings
 import com.example.model.ThemeMode
+import com.example.ui.components.sky.DynamicSkyPreview
 import com.example.ui.theme.LocalAppColors
+import com.example.ui.theme.LocalSkySurfaceStyle
 import com.example.ui.theme.NotoSansArabicFontFamily
 import com.example.ui.theme.SuccessGreen
 
@@ -64,13 +66,14 @@ fun SettingsScreen(
     onRequestAllFilesAccess: () -> Unit,
 ) {
     val appColors = LocalAppColors.current
+    val skySurfaceStyle = LocalSkySurfaceStyle.current
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(appColors.background),
+            .background(skySurfaceStyle.screenBackdrop),
     ) {
-        Surface(color = appColors.topBar, contentColor = appColors.onTopBar) {
+        Surface(color = skySurfaceStyle.topBarSurface, contentColor = appColors.onTopBar) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -91,7 +94,7 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .background(appColors.listSurface),
+                .background(skySurfaceStyle.listSurface),
         ) {
             SectionHeader("المظهر")
             ThemeMode.entries.forEach { mode ->
@@ -219,13 +222,12 @@ fun SettingsScreen(
                         .height(110.dp)
                         .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
                         .testTag("setting_sky_preview_card"),
-                    color = appColors.listSurface,
+                    color = skySurfaceStyle.listSurface,
                     shadowElevation = 2.dp,
                 ) {
-                    com.example.ui.components.sky.DynamicSkyBackground(
+                    DynamicSkyPreview(
                         isDarkTheme = appColors.isDark,
                         enabled = settings.dynamicSkyEnabled,
-                        animateClouds = false,
                         intensity = settings.skyIntensity,
                     ) {
                         Box(
@@ -343,6 +345,7 @@ fun SettingsScreen(
 @Composable
 private fun SectionHeader(title: String) {
     val appColors = LocalAppColors.current
+    val skySurfaceStyle = LocalSkySurfaceStyle.current
     Text(
         text = title,
         fontFamily = NotoSansArabicFontFamily,
@@ -351,7 +354,7 @@ private fun SectionHeader(title: String) {
         color = appColors.activeAccent,
         modifier = Modifier
             .fillMaxWidth()
-            .background(appColors.background)
+            .background(skySurfaceStyle.headerStripSurface)
             .padding(horizontal = 16.dp, vertical = 8.dp),
     )
 }

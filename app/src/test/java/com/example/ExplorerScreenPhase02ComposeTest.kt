@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
@@ -272,15 +275,16 @@ class ExplorerScreenPhase02ComposeTest {
     }
 
     @Test
-    fun `22 responsive presentation modes and ultra-narrow dual collapse and wide divider`() {
+    fun `22 simultaneous dual-pane display on narrow 320dp and optional single pane mode`() {
         val samplePaneA = PaneState(id = PaneId.A, currentPath = rootADir.absolutePath, rootPath = rootADir.absolutePath, rootTitle = "A")
         val samplePaneB = PaneState(id = PaneId.B, currentPath = rootBDir.absolutePath, rootPath = rootBDir.absolutePath, rootTitle = "B")
+        var mode by mutableStateOf(ExplorerDisplayMode.DUAL_PANE)
 
         composeRule.setContent {
             SmartFileMasterTheme {
                 Box(modifier = Modifier.width(320.dp).height(520.dp)) {
                     ExplorerScreen(
-                        displayMode = ExplorerDisplayMode.DUAL_PANE,
+                        displayMode = mode,
                         activePaneId = PaneId.A,
                         maximizedPane = null,
                         paneOrder = PaneOrder.A_FIRST,
@@ -325,9 +329,12 @@ class ExplorerScreenPhase02ComposeTest {
                 }
             }
         }
+        composeRule.onNodeWithTag("pane_column_A").assertIsDisplayed()
+        composeRule.onNodeWithTag("pane_column_B").assertIsDisplayed()
+
+        mode = ExplorerDisplayMode.SINGLE_PANE
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("single_pane_pager").assertIsDisplayed()
-        composeRule.onNodeWithTag("single_pane_tab_A").assertIsDisplayed()
-        composeRule.onNodeWithTag("single_pane_tab_B").assertIsDisplayed()
     }
 
     @Test

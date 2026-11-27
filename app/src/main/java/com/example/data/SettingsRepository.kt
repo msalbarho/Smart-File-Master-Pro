@@ -74,7 +74,7 @@ class SettingsRepository(private val context: Context) {
                 ?: ThemeMode.SYSTEM,
             showHiddenFiles = prefs[Keys.SHOW_HIDDEN] ?: false,
             confirmBeforeDelete = prefs[Keys.CONFIRM_DELETE] ?: true,
-            startInDualPane = prefs[Keys.START_DUAL_PANE] ?: false,
+            startInDualPane = prefs[Keys.START_DUAL_PANE] ?: true,
             sortField = prefs[Keys.SORT_FIELD]?.let { runCatching { SortField.valueOf(it) }.getOrNull() }
                 ?: SortField.NAME,
             sortOrder = prefs[Keys.SORT_ORDER]?.let { runCatching { SortOrder.valueOf(it) }.getOrNull() }
@@ -90,7 +90,7 @@ class SettingsRepository(private val context: Context) {
             ?: SortField.NAME
         val defaultSortOrder = prefs[Keys.SORT_ORDER]?.let { runCatching { SortOrder.valueOf(it) }.getOrNull() }
             ?: SortOrder.ASC
-        val startDual = prefs[Keys.START_DUAL_PANE] ?: false
+        val startDual = prefs[Keys.START_DUAL_PANE] ?: true
         val defaultDisplay = if (startDual) ExplorerDisplayMode.DUAL_PANE else ExplorerDisplayMode.SINGLE_PANE
 
         ExplorerPreferences(
