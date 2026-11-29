@@ -6,6 +6,7 @@ import com.example.data.LocalFileIoAdapter
 import com.example.data.MoveNoReplaceResult
 import com.example.data.RecycleBinManager
 import com.example.data.StorageAnalyzer
+import com.example.model.OperationErrorCode
 import com.example.model.RestoreConflictChoice
 import com.example.model.RestoreDestinationMode
 import com.example.model.StorageBucket
@@ -21,6 +22,7 @@ import org.junit.Test
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.security.MessageDigest
 import java.util.Properties
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -385,6 +387,253 @@ class StorageAnalyzerPhase09Test {
         assertTrue(activeFile.exists())
     }
 
+    @Test
+    fun recycleBinRestoreAbortsBeforeTouchingDestinationIfPendingMetadataFails() = runBlocking {
+        val volDir = File(tempRoot, "vol_journal_fail").apply { mkdirs() }
+        val volume = makeVolume(volDir)
+        val orig = File(volDir, "doc.txt").apply { writeText("trashed_payload_v2") }
+
+        val manager = RecycleBinManager()
+        manager.moveToTrash(listOf(orig.absolutePath), listOf(volume))
+        orig.writeText("existing_destination_untouched")
+
+        val entry = manager.listEntries(listOf(volume)).single()
+
+        val delegate = LocalFileIoAdapter()
+        val failMetaIo = object : FileIoAdapter by delegate {
+            override fun openOutputStream(file: File, syncOnClose: Boolean): OutputStream {
+                if (file.name.endsWith(".meta.new")) {
+                    throw java.io.IOException("Simulated metadata write failure")
+                }
+                return delegate.openOutputStream(file, syncOnClose)
+            }
+        }
+        val faultManager = RecycleBinManager(io = failMetaIo)
+        val outcome = faultManager.restoreEntries(
+            entries = listOf(entry),
+            mode = RestoreDestinationMode.ORIGINAL,
+            onConflict = { _, _ -> RestoreConflictChoice.REPLACE },
+        )
+
+        assertEquals(0, outcome.restoredEntries.size)
+        assertEquals(1, outcome.failedItems.size)
+        assertEquals(OperationErrorCode.JOURNAL_FAILURE, outcome.failedItems.single().errorCode)
+        assertEquals("existing_destination_untouched", orig.readText())
+        assertTrue(File(entry.trashPath).exists())
+        assertTrue(volDir.listFiles()?.none { it.name.startsWith(".sfm_restore_bak_") } == true)
+    }
+
+    @Test
+    fun recycleBinRecoveryHandlesAllPendingRestoreCrashPointsIdempotently() = runBlocking {
+        val volDir = File(tempRoot, "vol_recover_all").apply { mkdirs() }
+        val volume = makeVolume(volDir)
+        val manager = RecycleBinManager()
+        val trashDir = manager.getTrashDir(volDir.absolutePath).apply { mkdirs() }
+        val metaDir = manager.getMetadataDir(volDir.absolutePath).apply { mkdirs() }
+
+        // (A) Crash after PENDING_RESTORE before conflict backup move (target untouched, no backup yet)
+        val targetA = File(volDir, "a_target.txt").apply { writeText("existing_user_a") }
+        val trashA = File(trashDir, "idA_a_target.txt").apply { writeText("trashed_a") }
+        writeRawMeta(
+            File(metaDir, "idA.meta"),
+            TrashEntry(
+                id = "idA",
+                originalPath = targetA.absolutePath,
+                trashPath = trashA.absolutePath,
+                originalName = targetA.name,
+                isDirectory = false,
+                sizeBytes = trashA.length(),
+                deletedAtMillis = 1000L,
+                volumeId = volume.id,
+                volumeRootPath = volume.path,
+                transactionState = TrashTransactionState.PENDING_RESTORE,
+                sha256 = sha256Hex("trashed_a"),
+                restoreTargetPath = targetA.absolutePath,
+                restoreBackupPath = File(volDir, ".sfm_restore_bak_idA_a_target.txt").absolutePath,
+                restoreIsReplace = true,
+                restoreExpectedSha256 = sha256Hex("trashed_a"),
+                restoreBackupExpectedSha256 = sha256Hex("existing_user_a"),
+            ),
+        )
+
+        // (B) Crash after conflict backup move, before transfer writes destination
+        val targetB = File(volDir, "alt/b_target.txt").apply { parentFile?.mkdirs() }
+        val backupB = File(volDir, "alt/.sfm_restore_bak_idB_b_target.txt").apply { writeText("existing_user_b") }
+        val trashB = File(trashDir, "idB_b_target.txt").apply { writeText("trashed_b") }
+        writeRawMeta(
+            File(metaDir, "idB.meta"),
+            TrashEntry(
+                id = "idB",
+                originalPath = File(volDir, "b_target.txt").absolutePath,
+                trashPath = trashB.absolutePath,
+                originalName = "b_target.txt",
+                isDirectory = false,
+                sizeBytes = trashB.length(),
+                deletedAtMillis = 1000L,
+                volumeId = volume.id,
+                volumeRootPath = volume.path,
+                transactionState = TrashTransactionState.PENDING_RESTORE,
+                sha256 = sha256Hex("trashed_b"),
+                restoreTargetPath = targetB.absolutePath,
+                restoreBackupPath = backupB.absolutePath,
+                restoreIsReplace = true,
+                restoreExpectedSha256 = sha256Hex("trashed_b"),
+                restoreBackupExpectedSha256 = sha256Hex("existing_user_b"),
+            ),
+        )
+
+        // (C) Crash after verified destination restore, before deleting backup & trash & meta (even using .meta.bak fallback)
+        val targetC = File(volDir, "c_target.txt").apply { writeText("trashed_c") }
+        val backupC = File(volDir, ".sfm_restore_bak_idC_c_target.txt").apply { writeText("old_c") }
+        val trashC = File(trashDir, "idC_c_target.txt").apply { writeText("trashed_c") }
+        writeRawMeta(
+            File(metaDir, "idC.meta.bak"),
+            TrashEntry(
+                id = "idC",
+                originalPath = targetC.absolutePath,
+                trashPath = trashC.absolutePath,
+                originalName = targetC.name,
+                isDirectory = false,
+                sizeBytes = trashC.length(),
+                deletedAtMillis = 1000L,
+                volumeId = volume.id,
+                volumeRootPath = volume.path,
+                transactionState = TrashTransactionState.PENDING_RESTORE,
+                sha256 = sha256Hex("trashed_c"),
+                restoreTargetPath = targetC.absolutePath,
+                restoreBackupPath = backupC.absolutePath,
+                restoreIsReplace = true,
+                restoreExpectedSha256 = sha256Hex("trashed_c"),
+                restoreBackupExpectedSha256 = sha256Hex("old_c"),
+            ),
+        )
+
+        // (D) Crash after deleting conflict backup, before deleting trash payload
+        val targetD = File(volDir, "d_target.txt").apply { writeText("trashed_d") }
+        val trashD = File(trashDir, "idD_d_target.txt").apply { writeText("trashed_d") }
+        writeRawMeta(
+            File(metaDir, "idD.meta"),
+            TrashEntry(
+                id = "idD",
+                originalPath = targetD.absolutePath,
+                trashPath = trashD.absolutePath,
+                originalName = targetD.name,
+                isDirectory = false,
+                sizeBytes = trashD.length(),
+                deletedAtMillis = 1000L,
+                volumeId = volume.id,
+                volumeRootPath = volume.path,
+                transactionState = TrashTransactionState.PENDING_RESTORE,
+                sha256 = sha256Hex("trashed_d"),
+                restoreTargetPath = targetD.absolutePath,
+                restoreBackupPath = null,
+                restoreIsReplace = false,
+                restoreExpectedSha256 = sha256Hex("trashed_d"),
+            ),
+        )
+
+        // (E) Destination SHA-256 mismatch with no conflict backup -> preserves BOTH destination and trash with warning
+        val targetE = File(volDir, "e_target.txt").apply { writeText("corrupted_partial") }
+        val trashE = File(trashDir, "idE_e_target.txt").apply { writeText("valid_trashed_e") }
+        writeRawMeta(
+            File(metaDir, "idE.meta"),
+            TrashEntry(
+                id = "idE",
+                originalPath = targetE.absolutePath,
+                trashPath = trashE.absolutePath,
+                originalName = targetE.name,
+                isDirectory = false,
+                sizeBytes = trashE.length(),
+                deletedAtMillis = 1000L,
+                volumeId = volume.id,
+                volumeRootPath = volume.path,
+                transactionState = TrashTransactionState.PENDING_RESTORE,
+                sha256 = sha256Hex("valid_trashed_e"),
+                restoreTargetPath = targetE.absolutePath,
+                restoreBackupPath = null,
+                restoreIsReplace = false,
+                restoreExpectedSha256 = sha256Hex("valid_trashed_e"),
+            ),
+        )
+
+        val report1 = manager.recoverInterruptedTrashOperations(listOf(volume))
+        assertEquals(2, report1.recoveredCount) // C + D
+        assertEquals(2, report1.rolledBackCount) // A + B
+        assertTrue(report1.ambiguousCount >= 1) // E
+        assertTrue(report1.warnings.isNotEmpty())
+
+        // Verify exact disk outcomes
+        assertEquals("existing_user_a", targetA.readText())
+        assertTrue(trashA.exists())
+        assertEquals("existing_user_b", targetB.readText())
+        assertFalse(backupB.exists())
+        assertTrue(trashB.exists())
+        assertEquals("trashed_c", targetC.readText())
+        assertFalse(backupC.exists())
+        assertFalse(trashC.exists())
+        assertEquals("trashed_d", targetD.readText())
+        assertFalse(trashD.exists())
+        assertEquals("corrupted_partial", targetE.readText())
+        assertTrue(trashE.exists())
+
+        val listedIds = manager.listEntries(listOf(volume)).associateBy { it.id }
+        assertEquals(TrashTransactionState.TRASHED, listedIds["idA"]?.transactionState)
+        assertEquals(TrashTransactionState.TRASHED, listedIds["idB"]?.transactionState)
+        assertFalse("idC" in listedIds)
+        assertFalse("idD" in listedIds)
+        assertTrue("idE" in listedIds)
+
+        // Idempotent second recovery run keeps rolled-back/ambiguous state stable with zero extra changes
+        val report2 = manager.recoverInterruptedTrashOperations(listOf(volume))
+        assertEquals(0, report2.recoveredCount)
+        assertEquals(0, report2.rolledBackCount)
+        assertEquals("existing_user_a", targetA.readText())
+        assertEquals("existing_user_b", targetB.readText())
+        assertEquals("corrupted_partial", targetE.readText())
+        assertTrue(trashE.exists())
+    }
+
+    @Test
+    fun recycleBinDirectoryRestoreVerifiesRecursiveManifestAndRecoversInterruption() = runBlocking {
+        val volDir = File(tempRoot, "vol_dir_restore").apply { mkdirs() }
+        val volume = makeVolume(volDir)
+        val manager = RecycleBinManager()
+
+        val origDir = File(volDir, "project_bundle").apply {
+            mkdirs()
+            File(this, "nested/readme.txt").apply {
+                parentFile?.mkdirs()
+                writeText("nested_content_v1")
+            }
+        }
+        val moveResult = manager.moveToTrash(listOf(origDir.absolutePath), listOf(volume))
+        assertEquals(1, moveResult.succeededPaths.size)
+        assertFalse(origDir.exists())
+
+        // Create conflicting directory at original location
+        val conflictSub = File(origDir, "nested/conflict.txt").apply {
+            parentFile?.mkdirs()
+            writeText("existing_dir_content")
+        }
+
+        val entry = manager.listEntries(listOf(volume)).single()
+        val restoreOutcome = manager.restoreEntries(
+            entries = listOf(entry),
+            mode = RestoreDestinationMode.ORIGINAL,
+            onConflict = { _, _ -> RestoreConflictChoice.REPLACE },
+        )
+        assertEquals(1, restoreOutcome.restoredEntries.size)
+        assertTrue(File(origDir, "nested/readme.txt").exists())
+        assertEquals("nested_content_v1", File(origDir, "nested/readme.txt").readText())
+        assertFalse(conflictSub.exists())
+        assertTrue(manager.listEntries(listOf(volume)).isEmpty())
+    }
+
+    private fun sha256Hex(content: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(content.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
     private fun writeRawMeta(file: File, entry: TrashEntry) {
         val props = Properties().apply {
             setProperty("id", entry.id)
@@ -398,6 +647,17 @@ class StorageAnalyzerPhase09Test {
             setProperty("volumeRootPath", entry.volumeRootPath)
             setProperty("transactionState", entry.transactionState.name)
             setProperty("sha256", entry.sha256 ?: "")
+            setProperty("restoreTargetPath", entry.restoreTargetPath ?: "")
+            setProperty("restoreBackupPath", entry.restoreBackupPath ?: "")
+            setProperty("restoreIsReplace", entry.restoreIsReplace.toString())
+            setProperty("restoreExpectedSha256", entry.restoreExpectedSha256 ?: "")
+            if (entry.restoreExpectedManifest != null) {
+                setProperty("restoreExpectedManifest", entry.restoreExpectedManifest)
+            }
+            setProperty("restoreBackupExpectedSha256", entry.restoreBackupExpectedSha256 ?: "")
+            if (entry.restoreBackupExpectedManifest != null) {
+                setProperty("restoreBackupExpectedManifest", entry.restoreBackupExpectedManifest)
+            }
         }
         file.outputStream().use { props.store(it, null) }
     }

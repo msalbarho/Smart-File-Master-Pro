@@ -128,6 +128,8 @@ import com.example.ui.components.ConflictResolutionDialog
 import com.example.ui.components.ExplorerTopBar
 import com.example.ui.components.FileActionBottomSheet
 import com.example.ui.components.FilePropertiesDialog
+import androidx.compose.material.icons.rounded.EditNote
+import com.example.ui.components.NewDocumentDialog
 import com.example.ui.components.OperationProgressDialog
 import com.example.ui.components.RecoveryReportDialog
 import com.example.ui.components.RenameItemDialog
@@ -147,16 +149,19 @@ import com.example.ui.theme.NotoSansArabicFontFamily
 import com.example.ui.theme.SmartFileMasterTheme
 import com.example.media.AudioPlaybackController
 import com.example.ui.viewers.AudioPlayerScreen
+import com.example.ui.viewers.DocxEditorScreen
 import com.example.ui.viewers.ImageViewerScreen
 import com.example.ui.viewers.MiniAudioPlayerBar
 import com.example.ui.viewers.PdfViewerScreen
 import com.example.ui.viewers.TextViewerScreen
 import com.example.ui.viewers.VideoPlayerScreen
+import com.example.ui.viewers.XlsxEditorScreen
 import com.example.util.FileFormatters
 import com.example.util.FileOpenTarget
 import com.example.util.ViewerRouting
 import com.example.viewmodel.AppManagerViewModel
 import com.example.viewmodel.ExplorerViewModel
+import com.example.viewmodel.NewDocumentKind
 import com.example.ui.screens.StorageAnalyzerScreen
 import com.example.viewmodel.AnalyzerSubScreen
 import com.example.viewmodel.StorageAnalyzerViewModel
@@ -178,7 +183,9 @@ private sealed class ActiveViewer {
     data class Images(val paths: List<String>, val initialPath: String) : ActiveViewer()
     data class Video(val paths: List<String>, val initialPath: String) : ActiveViewer()
     data object Audio : ActiveViewer()
-    data class Text(val path: String) : ActiveViewer()
+    data class Text(val path: String, val initialEditMode: Boolean = false) : ActiveViewer()
+    data class Docx(val path: String, val initialEditMode: Boolean = false) : ActiveViewer()
+    data class Xlsx(val path: String, val initialEditMode: Boolean = false) : ActiveViewer()
 }
 
 private data class NavTab(
@@ -279,6 +286,7 @@ fun FileManagerApp(
             var showSelectionOverflow by remember { mutableStateOf(false) }
             var showNewFolderDialog by remember { mutableStateOf(false) }
             var showNewFileDialog by remember { mutableStateOf(false) }
+            var showNewDocumentDialog by remember { mutableStateOf(false) }
             var renameTarget by remember { mutableStateOf<Pair<PaneId, FileItem>?>(null) }
             var compressTargets by remember { mutableStateOf<Pair<PaneId, List<String>>?>(null) }
             var archiveBrowserTarget by remember { mutableStateOf<Pair<PaneId, String>?>(null) }
@@ -433,7 +441,13 @@ fun FileManagerApp(
                         activeViewer = ActiveViewer.Pdf(item.path)
                     }
                     FileOpenTarget.TEXT -> {
-                        activeViewer = ActiveViewer.Text(item.path)
+                        activeViewer = ActiveViewer.Text(item.path, initialEditMode = false)
+                    }
+                    FileOpenTarget.DOCX -> {
+                        activeViewer = ActiveViewer.Docx(item.path, initialEditMode = false)
+                    }
+                    FileOpenTarget.XLSX -> {
+                        activeViewer = ActiveViewer.Xlsx(item.path, initialEditMode = false)
                     }
                     FileOpenTarget.EXTERNAL -> {
                         openExternalChooser(File(item.path))
@@ -739,6 +753,7 @@ fun FileManagerApp(
                                             showSelectionOverflow ||
                                             showNewFolderDialog ||
                                             showNewFileDialog ||
+                                            showNewDocumentDialog ||
                                             renameTarget != null ||
                                             compressTargets != null ||
                                             deleteTargets != null ||
@@ -782,6 +797,11 @@ fun FileManagerApp(
                                                         text = { Text(stringResource(R.string.action_new_folder), fontFamily = NotoSansArabicFontFamily) },
                                                         leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
                                                         onClick = { showExplorerOverflow = false; showNewFolderDialog = true },
+                                                    )
+                                                    DropdownMenuItem(
+                                                        text = { Text(stringResource(R.string.doc_new_document_action), fontFamily = NotoSansArabicFontFamily) },
+                                                        leadingIcon = { Icon(Icons.Rounded.EditNote, null) },
+                                                        onClick = { showExplorerOverflow = false; showNewDocumentDialog = true },
                                                     )
                                                     DropdownMenuItem(
                                                         text = { Text(stringResource(R.string.action_new_file), fontFamily = NotoSansArabicFontFamily) },
@@ -1280,6 +1300,33 @@ fun FileManagerApp(
                 is ActiveViewer.Text -> {
                     TextViewerScreen(
                         filePath = viewer.path,
+                        initialEditMode = viewer.initialEditMode,
+                        onFileSaved = { savedPath ->
+                            val dir = File(savedPath).parent ?: explorerViewModel.filesystemPath(activePaneId).orEmpty()
+                            explorerViewModel.refreshAffectedPanes(dir, savedPath)
+                        },
+                        onBack = { activeViewer = null },
+                    )
+                }
+                is ActiveViewer.Docx -> {
+                    DocxEditorScreen(
+                        filePath = viewer.path,
+                        initialEditMode = viewer.initialEditMode,
+                        onFileSaved = { savedPath ->
+                            val dir = File(savedPath).parent ?: explorerViewModel.filesystemPath(activePaneId).orEmpty()
+                            explorerViewModel.refreshAffectedPanes(dir, savedPath)
+                        },
+                        onBack = { activeViewer = null },
+                    )
+                }
+                is ActiveViewer.Xlsx -> {
+                    XlsxEditorScreen(
+                        filePath = viewer.path,
+                        initialEditMode = viewer.initialEditMode,
+                        onFileSaved = { savedPath ->
+                            val dir = File(savedPath).parent ?: explorerViewModel.filesystemPath(activePaneId).orEmpty()
+                            explorerViewModel.refreshAffectedPanes(dir, savedPath)
+                        },
                         onBack = { activeViewer = null },
                     )
                 }
@@ -1348,6 +1395,28 @@ fun FileManagerApp(
                     validator = { explorerViewModel.validateNewEntryName(it) },
                     onDismiss = { showNewFileDialog = false },
                     onConfirm = { name -> explorerViewModel.createFile(activePaneId, name) },
+                )
+            }
+
+            if (showNewDocumentDialog) {
+                NewDocumentDialog(
+                    validator = { kind, rawName ->
+                        val normalized = explorerViewModel.normalizeDocumentFileName(rawName, kind)
+                        explorerViewModel.validateNewEntryName(normalized)
+                    },
+                    onDismiss = { showNewDocumentDialog = false },
+                    onConfirm = { kind, rawName ->
+                        explorerViewModel.createDocument(activePaneId, kind, rawName) { created ->
+                            activeViewer = when (kind) {
+                                NewDocumentKind.TXT, NewDocumentKind.CSV ->
+                                    ActiveViewer.Text(created.absolutePath, initialEditMode = true)
+                                NewDocumentKind.DOCX ->
+                                    ActiveViewer.Docx(created.absolutePath, initialEditMode = true)
+                                NewDocumentKind.XLSX ->
+                                    ActiveViewer.Xlsx(created.absolutePath, initialEditMode = true)
+                            }
+                        }
+                    },
                 )
             }
 

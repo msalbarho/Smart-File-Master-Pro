@@ -2,9 +2,14 @@ package com.example.util
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.system.Os
+import android.system.OsConstants
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
+import com.example.data.RecycleBinManager
 import java.io.File
+import java.nio.file.Files
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -71,6 +76,10 @@ object FileFormatters {
             "xz", "tar.xz", "txz" -> "application/x-xz"
             "pdf" -> "application/pdf"
             "epub" -> "application/epub+zip"
+            "csv" -> "text/csv"
+            "tsv" -> "text/tab-separated-values"
+            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             "txt", "md", "markdown", "log", "ini", "cfg", "conf", "properties", "toml" -> "text/plain"
             "json", "jsonc" -> "application/json"
             "xml", "xhtml" -> "text/xml"
@@ -113,9 +122,90 @@ object FileFormatters {
     }
 
     fun getShareUri(context: Context, file: File): android.net.Uri? {
-        if (!file.exists() || !file.isFile) return null
+        if (isSymbolicLink(file)) return null
+        val canonical = runCatching { file.canonicalFile }.getOrNull() ?: return null
+        if (isSymbolicLink(canonical)) return null
+        if (!canonical.exists() || !canonical.isFile) return null
+        if (!isPathShareSafe(context, file, canonical)) return null
+
         val authority = "${context.packageName}.fileprovider"
-        return runCatching { FileProvider.getUriForFile(context, authority, file) }.getOrNull()
+        return runCatching { FileProvider.getUriForFile(context, authority, canonical) }.getOrNull()
+    }
+
+    private fun isPathShareSafe(context: Context, rawFile: File, canonicalFile: File): Boolean {
+        val rawPath = rawFile.absolutePath.replace('\\', '/')
+        val canonPath = canonicalFile.absolutePath.replace('\\', '/')
+
+        if (RecycleBinManager.isInsideTrash(rawPath) || RecycleBinManager.isInsideTrash(canonPath)) {
+            return false
+        }
+
+        val fileName = canonicalFile.name
+        if (fileName.startsWith(".sfm_") || fileName == ".metadata") {
+            return false
+        }
+
+        val protectedRoots = buildList {
+            add(File(context.filesDir, "sfm_journal"))
+            add(File(context.filesDir, "sfm_doc_drafts"))
+            add(File(context.filesDir, "datastore"))
+            context.dataDir?.let { dataDir ->
+                add(File(dataDir, "shared_prefs"))
+                add(File(dataDir, "databases"))
+                add(File(dataDir, "lib"))
+            }
+            add(context.codeCacheDir)
+            add(context.noBackupFilesDir)
+        }.mapNotNull { root ->
+            runCatching { root.canonicalPath.replace('\\', '/').trimEnd('/') }.getOrNull()
+        }
+
+        val normCanon = canonPath.trimEnd('/')
+        if (protectedRoots.any { normCanon == it || normCanon.startsWith("$it/") }) {
+            return false
+        }
+
+        // Reject symlink directory escapes along the path inside app-private or external storage directories
+        val safeBasePaths = listOfNotNull(
+            context.filesDir,
+            context.cacheDir,
+            context.getExternalFilesDir(null),
+            context.externalCacheDir,
+            context.dataDir,
+        ).flatMap { root ->
+            listOfNotNull(
+                runCatching { root.absolutePath.replace('\\', '/').trimEnd('/') }.getOrNull(),
+                runCatching { root.canonicalPath.replace('\\', '/').trimEnd('/') }.getOrNull(),
+            )
+        }.toSet()
+
+        var cursor: File? = rawFile.parentFile
+        while (cursor != null) {
+            val cursorNorm = cursor.absolutePath.replace('\\', '/').trimEnd('/')
+            if (cursorNorm in safeBasePaths) break
+            if (isSymbolicLink(cursor)) {
+                // Allow OS legacy /sdcard -> /storage/emulated/0 root alias only when above actual file dir
+                val cursorCanon = runCatching { cursor.canonicalPath.replace('\\', '/') }.getOrNull()
+                if (cursorNorm != "/sdcard" && cursorCanon != "/storage/emulated/0") {
+                    return false
+                }
+            }
+            cursor = cursor.parentFile
+        }
+
+        return true
+    }
+
+    private fun isSymbolicLink(file: File): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O || Build.VERSION.SDK_INT == 0) {
+            if (runCatching { Files.isSymbolicLink(file.toPath()) }.getOrDefault(false)) {
+                return true
+            }
+        }
+        return runCatching {
+            val st = Os.lstat(file.path)
+            (st.st_mode and OsConstants.S_IFMT) == OsConstants.S_IFLNK
+        }.getOrDefault(false)
     }
 
     fun shareFiles(context: Context, files: List<File>): Boolean {

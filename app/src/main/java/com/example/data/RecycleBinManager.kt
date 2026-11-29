@@ -14,8 +14,6 @@ import com.example.model.TrashTransactionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
@@ -78,9 +76,13 @@ class RecycleBinManager(
             val metaDir = getMetadataDir(root.path)
             if (!io.exists(metaDir) || !io.isDirectory(metaDir)) continue
             val files = io.listFilesStrict(metaDir) ?: continue
-            for (metaFile in files) {
-                if (!metaFile.name.endsWith(META_EXT)) continue
-                val entry = readMetadata(metaFile) ?: continue
+            val candidateIds = files.mapNotNull { extractMetaEntryId(it.name) }.distinct()
+            for (id in candidateIds) {
+                val primaryMeta = File(metaDir, "$id$META_EXT")
+                val backupMeta = File(metaDir, "$id$META_BAK_EXT")
+                val entry = (if (io.exists(primaryMeta)) readMetadata(primaryMeta) else null)
+                    ?: (if (io.exists(backupMeta)) readMetadata(backupMeta) else null)
+                    ?: continue
                 if (entry.transactionState != TrashTransactionState.TRASHED &&
                     entry.transactionState != TrashTransactionState.PENDING_RESTORE
                 ) {
@@ -338,7 +340,7 @@ class RecycleBinManager(
             }
 
             val trashFile = File(entry.trashPath)
-            if (!io.exists(trashFile)) {
+            if (!io.exists(trashFile) || io.isSymbolicLink(trashFile)) {
                 failed.add(
                     ItemFailure(
                         path = entry.originalPath,
@@ -348,6 +350,73 @@ class RecycleBinManager(
                     )
                 )
                 continue
+            }
+
+            if (io.isDirectory(trashFile) != entry.isDirectory) {
+                failed.add(
+                    ItemFailure(
+                        path = entry.originalPath,
+                        name = entry.originalName,
+                        reason = "تعارض نوع العنصر داخل سلة المحذوفات",
+                        errorCode = OperationErrorCode.TYPE_MISMATCH,
+                    )
+                )
+                continue
+            }
+
+            val expectedRestoreSha = if (!entry.isDirectory) {
+                val computed = io.computeSha256(trashFile, isCancelled)
+                if (computed == null) {
+                    if (isCancelled()) {
+                        cancelled = true
+                        break
+                    }
+                    failed.add(
+                        ItemFailure(
+                            path = entry.originalPath,
+                            name = entry.originalName,
+                            reason = "تعذر قراءة أو التحقق من بصمة الملف داخل السلة",
+                            errorCode = OperationErrorCode.READ_FAILURE,
+                        )
+                    )
+                    continue
+                }
+                if (entry.sha256 != null && !computed.equals(entry.sha256, ignoreCase = true)) {
+                    failed.add(
+                        ItemFailure(
+                            path = entry.originalPath,
+                            name = entry.originalName,
+                            reason = "فشل التحقق من سلامة الملف داخل سلة المحذوفات (عدم تطابق SHA-256)",
+                            errorCode = OperationErrorCode.VERIFICATION_FAILED,
+                        )
+                    )
+                    continue
+                }
+                computed
+            } else {
+                null
+            }
+
+            val expectedRestoreManifest = if (entry.isDirectory) {
+                val manifest = computeDirectoryManifest(trashFile, isCancelled)
+                if (manifest == null) {
+                    if (isCancelled()) {
+                        cancelled = true
+                        break
+                    }
+                    failed.add(
+                        ItemFailure(
+                            path = entry.originalPath,
+                            name = entry.originalName,
+                            reason = "تعذر قراءة محتويات المجلد أو يحتوي على رابط رمزي غير آمن داخل السلة",
+                            errorCode = OperationErrorCode.VERIFICATION_FAILED,
+                        )
+                    )
+                    continue
+                }
+                manifest
+            } else {
+                null
             }
 
             val metaDir = getMetadataDir(entry.volumeRootPath)
@@ -394,7 +463,11 @@ class RecycleBinManager(
                 continue
             }
 
-            var conflictBackupFile: File? = null
+            var isReplace = false
+            var conflictBackupCandidate: File? = null
+            var backupExpectedSha: String? = null
+            var backupExpectedManifest: String? = null
+
             if (io.exists(targetFile) || io.isSymbolicLink(targetFile)) {
                 when (onConflict(entry, targetFile)) {
                     RestoreConflictChoice.SKIP -> {
@@ -406,33 +479,118 @@ class RecycleBinManager(
                         targetFile = generateUniqueTarget(parentDir, entry.originalName)
                     }
                     RestoreConflictChoice.REPLACE -> {
-                        val backupCandidate = File(parentDir, ".sfm_restore_bak_${entry.id}_${sanitizeTrashFileName(entry.originalName)}")
-                        if (io.moveNoReplace(targetFile, backupCandidate) == MoveNoReplaceResult.SUCCESS) {
-                            conflictBackupFile = backupCandidate
-                        } else {
-                            failed.add(
-                                ItemFailure(
-                                    path = targetFile.absolutePath,
-                                    name = entry.originalName,
-                                    reason = "تعذر أخذ نسخة احتياطية آمنة قبل الاستبدال",
-                                    errorCode = OperationErrorCode.BACKUP_RESTORE_FAILED,
-                                )
-                            )
-                            continue
+                        isReplace = true
+                        conflictBackupCandidate = generateConflictBackupFile(parentDir, entry.id, entry.originalName)
+                        if (!io.isSymbolicLink(targetFile)) {
+                            if (io.isDirectory(targetFile)) {
+                                backupExpectedManifest = computeDirectoryManifest(targetFile, isCancelled)
+                            } else if (io.isFile(targetFile)) {
+                                backupExpectedSha = io.computeSha256(targetFile, isCancelled)
+                            }
+                        }
+                        if (isCancelled()) {
+                            cancelled = true
+                            break
                         }
                     }
                 }
             }
 
-            val pendingRestore = entry.copy(transactionState = TrashTransactionState.PENDING_RESTORE)
-            runCatching { writeMetadata(metaDir, pendingRestore) }
+            val cleanBaseEntry = entry.copy(
+                transactionState = TrashTransactionState.TRASHED,
+                sha256 = entry.sha256 ?: expectedRestoreSha,
+                restoreTargetPath = null,
+                restoreBackupPath = null,
+                restoreIsReplace = false,
+                restoreExpectedSha256 = null,
+                restoreExpectedManifest = null,
+                restoreBackupExpectedSha256 = null,
+                restoreBackupExpectedManifest = null,
+            )
 
-            val ok = transferToTarget(trashFile, targetFile, entry.isDirectory, entry.sha256, isCancelled)
-            if (!ok) {
-                if (conflictBackupFile != null && !io.exists(targetFile)) {
-                    io.moveNoReplace(conflictBackupFile, targetFile)
+            // Persist durable PENDING_RESTORE metadata BEFORE touching existing destination or moving trash
+            val pendingRestore = cleanBaseEntry.copy(
+                transactionState = TrashTransactionState.PENDING_RESTORE,
+                restoreTargetPath = targetFile.absolutePath,
+                restoreBackupPath = conflictBackupCandidate?.absolutePath,
+                restoreIsReplace = isReplace,
+                restoreExpectedSha256 = expectedRestoreSha,
+                restoreExpectedManifest = expectedRestoreManifest,
+                restoreBackupExpectedSha256 = backupExpectedSha,
+                restoreBackupExpectedManifest = backupExpectedManifest,
+            )
+            try {
+                writeMetadata(metaDir, pendingRestore)
+            } catch (e: Throwable) {
+                failed.add(
+                    ItemFailure(
+                        path = targetFile.absolutePath,
+                        name = entry.originalName,
+                        reason = "تعذر حفظ سجل الاستعادة الآمن قبل تعديل الوجهة: ${e.message ?: "خطأ"}",
+                        errorCode = OperationErrorCode.JOURNAL_FAILURE,
+                    )
+                )
+                continue
+            }
+
+            var conflictBackupFile: File? = null
+            if (isReplace && conflictBackupCandidate != null) {
+                if (io.moveNoReplace(targetFile, conflictBackupCandidate) == MoveNoReplaceResult.SUCCESS) {
+                    conflictBackupFile = conflictBackupCandidate
+                } else {
+                    runCatching { writeMetadata(metaDir, cleanBaseEntry) }
+                    failed.add(
+                        ItemFailure(
+                            path = targetFile.absolutePath,
+                            name = entry.originalName,
+                            reason = "تعذر أخذ نسخة احتياطية آمنة قبل الاستبدال",
+                            errorCode = OperationErrorCode.BACKUP_RESTORE_FAILED,
+                        )
+                    )
+                    continue
                 }
-                runCatching { writeMetadata(metaDir, entry.copy(transactionState = TrashTransactionState.TRASHED)) }
+            }
+
+            val transferOk = transferToTarget(
+                src = trashFile,
+                dest = targetFile,
+                isDir = entry.isDirectory,
+                expectedSha256 = expectedRestoreSha,
+                isCancelled = isCancelled,
+            )
+            val destinationVerified = transferOk && verifyTargetIntegrity(
+                target = targetFile,
+                isDir = entry.isDirectory,
+                expectedSha256 = expectedRestoreSha,
+                expectedManifest = expectedRestoreManifest,
+                isCancelled = isCancelled,
+            )
+
+            if (!destinationVerified) {
+                if (!io.exists(trashFile) && io.exists(targetFile)) {
+                    // Atomic rename moved trashFile -> targetFile before verification failure: preserve files and state for recovery
+                    failed.add(
+                        ItemFailure(
+                            path = targetFile.absolutePath,
+                            name = entry.originalName,
+                            reason = "فشل التحقق من سلامة الملف المستعاد وتم الإبقاء على النسخ المتاحة",
+                            errorCode = OperationErrorCode.VERIFICATION_FAILED,
+                        )
+                    )
+                    continue
+                }
+                // Copy fallback failed or verified mismatch while trashFile is still safely intact -> clean partial dest and restore backup
+                if (io.exists(trashFile) && io.exists(targetFile)) {
+                    deleteRecursivelyBestEffort(targetFile)
+                }
+                val backupRestored = if (conflictBackupFile != null && !io.exists(targetFile)) {
+                    io.moveNoReplace(conflictBackupFile, targetFile) == MoveNoReplaceResult.SUCCESS
+                } else {
+                    conflictBackupFile == null
+                }
+                if (backupRestored) {
+                    runCatching { writeMetadata(metaDir, cleanBaseEntry) }
+                }
                 if (isCancelled()) {
                     cancelled = true
                     break
@@ -441,22 +599,34 @@ class RecycleBinManager(
                     ItemFailure(
                         path = targetFile.absolutePath,
                         name = entry.originalName,
-                        reason = "فشلت عملية الاستعادة مع الحفاظ على العنصر في السلة",
-                        errorCode = OperationErrorCode.WRITE_FAILURE,
+                        reason = if (backupRestored) {
+                            "فشلت عملية الاستعادة مع الحفاظ على العنصر في السلة والوجهة"
+                        } else {
+                            "فشلت عملية الاستعادة وتعذر إرجاع النسخة الاحتياطية؛ تم الإبقاء على جميع الملفات"
+                        },
+                        errorCode = if (backupRestored) OperationErrorCode.WRITE_FAILURE else OperationErrorCode.BACKUP_RESTORE_FAILED,
                     )
                 )
                 continue
             }
 
-            if (conflictBackupFile != null && io.exists(conflictBackupFile)) {
+            // Destination integrity verified! Only now remove conflict backup & trash payload & metadata
+            val backupCleaned = if (conflictBackupFile != null && io.exists(conflictBackupFile)) {
                 deleteRecursivelyBestEffort(conflictBackupFile)
+            } else {
+                true
             }
 
-            if (io.exists(trashFile)) {
+            val trashCleaned = if (io.exists(trashFile)) {
                 deleteRecursivelyBestEffort(trashFile)
+            } else {
+                true
             }
-            removeMetadata(metaDir, entry.id)
-            restored.add(entry.copy(originalPath = targetFile.absolutePath))
+
+            if (backupCleaned && trashCleaned) {
+                removeMetadata(metaDir, entry.id)
+            }
+            restored.add(cleanBaseEntry.copy(originalPath = targetFile.absolutePath))
         }
 
         RestoreOutcome(
@@ -536,6 +706,7 @@ class RecycleBinManager(
             var recovered = 0
             var rolledBack = 0
             var cleanedOrphans = 0
+            var ambiguous = 0
             val warnings = mutableListOf<String>()
 
             for (root in storageRoots) {
@@ -546,14 +717,32 @@ class RecycleBinManager(
 
                 val referencedTrashNames = mutableSetOf<String>()
                 val metaFiles = io.listFilesStrict(metaDir).orEmpty()
+                val candidateIds = metaFiles.mapNotNull { extractMetaEntryId(it.name) }.distinct()
 
-                for (metaFile in metaFiles) {
-                    if (!metaFile.name.endsWith(META_EXT)) continue
-                    val entry = readMetadata(metaFile)
-                    if (entry == null) {
-                        metaFile.delete()
-                        cleanedOrphans++
-                        continue
+                for (id in candidateIds) {
+                    val primaryMeta = File(metaDir, "$id$META_EXT")
+                    val newMeta = File(metaDir, "$id$META_NEW_EXT")
+                    val bakMeta = File(metaDir, "$id$META_BAK_EXT")
+
+                    val primaryEntry = if (io.exists(primaryMeta)) readMetadata(primaryMeta) else null
+                    val entry = if (primaryEntry != null) {
+                        if (io.exists(newMeta)) newMeta.delete()
+                        if (io.exists(bakMeta)) bakMeta.delete()
+                        primaryEntry
+                    } else {
+                        val backupEntry = if (io.exists(bakMeta)) readMetadata(bakMeta) else null
+                        if (backupEntry != null) {
+                            runCatching { writeMetadata(metaDir, backupEntry) }
+                            backupEntry
+                        } else {
+                            // Corrupted or unreadable metadata with no recoverable backup: preserve without deleting
+                            warnings.add("تعذر قراءة سجل سلة المحذوفات التالف: $id")
+                            ambiguous++
+                            trashDir.listFiles()?.forEach { child ->
+                                if (child.name.startsWith("${id}_")) referencedTrashNames.add(child.name)
+                            }
+                            continue
+                        }
                     }
 
                     val trashFile = File(entry.trashPath)
@@ -562,14 +751,12 @@ class RecycleBinManager(
                     when (entry.transactionState) {
                         TrashTransactionState.PENDING_TRASH -> {
                             if (io.exists(origFile)) {
-                                // Original is intact -> roll back incomplete trash
                                 if (io.exists(trashFile)) deleteRecursivelyBestEffort(trashFile)
                                 removeMetadata(metaDir, entry.id)
                                 rolledBack++
                             } else if (io.exists(trashFile)) {
-                                // Original moved to trash before crash -> promote to TRASHED
                                 runCatching {
-                                    writeMetadata(metaDir, entry.copy(transactionState = TrashTransactionState.TRASHED))
+                                    writeMetadata(metaDir, clearRestoreFields(entry, TrashTransactionState.TRASHED))
                                 }
                                 referencedTrashNames.add(trashFile.name)
                                 recovered++
@@ -579,21 +766,107 @@ class RecycleBinManager(
                             }
                         }
                         TrashTransactionState.PENDING_RESTORE -> {
-                            if (io.exists(origFile)) {
-                                // Restore finished at destination -> clean up trash & meta
-                                if (io.exists(trashFile)) deleteRecursivelyBestEffort(trashFile)
-                                removeMetadata(metaDir, entry.id)
-                                recovered++
-                            } else if (io.exists(trashFile)) {
-                                // Restore did not complete -> revert to TRASHED
-                                runCatching {
-                                    writeMetadata(metaDir, entry.copy(transactionState = TrashTransactionState.TRASHED))
+                            val targetFile = File(entry.restoreTargetPath ?: entry.originalPath)
+                            val backupFile = entry.restoreBackupPath?.let { File(it) }
+                            val targetExists = io.exists(targetFile)
+                            val trashExists = io.exists(trashFile)
+                            val backupExists = backupFile != null && io.exists(backupFile)
+                            val hasDigest = entry.restoreExpectedSha256 != null ||
+                                entry.restoreExpectedManifest != null ||
+                                entry.sha256 != null
+                            val expectedSha = entry.restoreExpectedSha256 ?: entry.sha256
+                            val targetVerified = targetExists && verifyTargetIntegrity(
+                                target = targetFile,
+                                isDir = entry.isDirectory,
+                                expectedSha256 = expectedSha,
+                                expectedManifest = entry.restoreExpectedManifest,
+                                fallbackSizeBytes = if (hasDigest) null else entry.sizeBytes,
+                            )
+
+                            when {
+                                !targetExists && backupExists -> {
+                                    // Interrupted after moving conflict destination -> backupFile, before transfer completed
+                                    val backupIsDir = entry.restoreBackupExpectedManifest != null || io.isDirectory(backupFile!!)
+                                    val backupValid = verifyTargetIntegrity(
+                                        target = backupFile!!,
+                                        isDir = backupIsDir,
+                                        expectedSha256 = entry.restoreBackupExpectedSha256,
+                                        expectedManifest = entry.restoreBackupExpectedManifest,
+                                    )
+                                    if (backupValid && io.moveNoReplace(backupFile, targetFile) == MoveNoReplaceResult.SUCCESS) {
+                                        runCatching {
+                                            writeMetadata(metaDir, clearRestoreFields(entry, TrashTransactionState.TRASHED))
+                                        }
+                                        if (trashExists) referencedTrashNames.add(trashFile.name)
+                                        rolledBack++
+                                    } else {
+                                        warnings.add("تعذرت استعادة النسخة الاحتياطية عند مقاطعة الاسترجاع: ${entry.originalName}")
+                                        if (trashExists) referencedTrashNames.add(trashFile.name)
+                                        ambiguous++
+                                    }
                                 }
-                                referencedTrashNames.add(trashFile.name)
-                                rolledBack++
-                            } else {
-                                removeMetadata(metaDir, entry.id)
-                                cleanedOrphans++
+                                targetVerified -> {
+                                    // Destination integrity verified (SHA-256 / recursive directory manifest) before destructive cleanup
+                                    val backupCleaned = if (backupExists) deleteRecursivelyBestEffort(backupFile!!) else true
+                                    val trashCleaned = if (trashExists) deleteRecursivelyBestEffort(trashFile) else true
+                                    if (backupCleaned && trashCleaned) {
+                                        removeMetadata(metaDir, entry.id)
+                                        recovered++
+                                    } else {
+                                        warnings.add("تعذر إتمام تنظيف بقايا الاستعادة الآمنة: ${entry.originalName}")
+                                        if (io.exists(trashFile)) referencedTrashNames.add(trashFile.name)
+                                        ambiguous++
+                                    }
+                                }
+                                targetExists && !targetVerified -> {
+                                    if (backupExists && trashExists) {
+                                        // Backup preserves pre-existing destination and trash preserves trashed item; discard partial targetFile
+                                        val backupIsDir = entry.restoreBackupExpectedManifest != null || io.isDirectory(backupFile!!)
+                                        val backupValid = verifyTargetIntegrity(
+                                            target = backupFile!!,
+                                            isDir = backupIsDir,
+                                            expectedSha256 = entry.restoreBackupExpectedSha256,
+                                            expectedManifest = entry.restoreBackupExpectedManifest,
+                                        )
+                                        if (backupValid && deleteRecursivelyBestEffort(targetFile) &&
+                                            io.moveNoReplace(backupFile, targetFile) == MoveNoReplaceResult.SUCCESS
+                                        ) {
+                                            runCatching {
+                                                writeMetadata(metaDir, clearRestoreFields(entry, TrashTransactionState.TRASHED))
+                                            }
+                                            referencedTrashNames.add(trashFile.name)
+                                            rolledBack++
+                                        } else {
+                                            warnings.add("تعارض أو عدم تطابق البصمة أثناء استعادة النسخة الاحتياطية: ${entry.originalName}")
+                                            referencedTrashNames.add(trashFile.name)
+                                            ambiguous++
+                                        }
+                                    } else if (!backupExists && entry.restoreIsReplace && trashExists) {
+                                        // Interrupted right after writing PENDING_RESTORE, before backing up existing destination
+                                        runCatching {
+                                            writeMetadata(metaDir, clearRestoreFields(entry, TrashTransactionState.TRASHED))
+                                        }
+                                        referencedTrashNames.add(trashFile.name)
+                                        rolledBack++
+                                    } else {
+                                        // Destination mismatch with no conflict backup: preserve both destination and trash payload
+                                        warnings.add("عدم تطابق SHA-256 أو المحتوى عند الاستعادة؛ تم الإبقاء على الوجهة ونسخة السلة: ${entry.originalName}")
+                                        if (trashExists) referencedTrashNames.add(trashFile.name)
+                                        ambiguous++
+                                    }
+                                }
+                                !targetExists && !backupExists && trashExists -> {
+                                    // Interrupted before transfer began (or partial file cleaned): revert to TRASHED
+                                    runCatching {
+                                        writeMetadata(metaDir, clearRestoreFields(entry, TrashTransactionState.TRASHED))
+                                    }
+                                    referencedTrashNames.add(trashFile.name)
+                                    rolledBack++
+                                }
+                                else -> {
+                                    removeMetadata(metaDir, entry.id)
+                                    cleanedOrphans++
+                                }
                             }
                         }
                         TrashTransactionState.PENDING_PERMANENT_DELETE -> {
@@ -628,6 +901,7 @@ class RecycleBinManager(
                 recoveredCount = recovered,
                 rolledBackCount = rolledBack,
                 cleanedOrphansCount = cleanedOrphans,
+                ambiguousCount = ambiguous,
                 warnings = warnings,
             )
         }
@@ -768,8 +1042,87 @@ class RecycleBinManager(
         return File(parentDir, "${base}_${UUID.randomUUID().toString().take(6)}$ext")
     }
 
+    private fun generateConflictBackupFile(parentDir: File, entryId: String, originalName: String): File {
+        val safeName = sanitizeTrashFileName(originalName)
+        val direct = File(parentDir, ".sfm_restore_bak_${entryId}_$safeName")
+        if (!io.exists(direct) && !io.isSymbolicLink(direct)) return direct
+        return File(parentDir, ".sfm_restore_bak_${entryId}_${UUID.randomUUID().toString().take(6)}_$safeName")
+    }
+
+    private fun clearRestoreFields(entry: TrashEntry, state: TrashTransactionState): TrashEntry {
+        return entry.copy(
+            transactionState = state,
+            restoreTargetPath = null,
+            restoreBackupPath = null,
+            restoreIsReplace = false,
+            restoreExpectedSha256 = null,
+            restoreExpectedManifest = null,
+            restoreBackupExpectedSha256 = null,
+            restoreBackupExpectedManifest = null,
+        )
+    }
+
+    private fun computeDirectoryManifest(root: File, isCancelled: () -> Boolean = { false }): String? {
+        if (!io.exists(root) || !io.isDirectory(root) || io.isSymbolicLink(root)) return null
+        val entries = mutableListOf<String>()
+        val stack = ArrayDeque<Pair<File, String>>()
+        stack.addLast(root to "")
+        while (stack.isNotEmpty()) {
+            if (isCancelled()) return null
+            val (dir, prefix) = stack.removeLast()
+            val children = io.listFilesStrict(dir) ?: return null
+            for (child in children) {
+                if (isCancelled()) return null
+                if (io.isSymbolicLink(child)) return null
+                val relPath = if (prefix.isEmpty()) child.name else "$prefix/${child.name}"
+                if (io.isDirectory(child)) {
+                    entries.add("D:$relPath")
+                    stack.addLast(child to relPath)
+                } else {
+                    val sha = io.computeSha256(child, isCancelled) ?: return null
+                    entries.add("F:$relPath:${io.length(child)}:$sha")
+                }
+            }
+        }
+        return entries.sorted().joinToString("\n")
+    }
+
+    private fun verifyTargetIntegrity(
+        target: File,
+        isDir: Boolean,
+        expectedSha256: String?,
+        expectedManifest: String?,
+        fallbackSizeBytes: Long? = null,
+        isCancelled: () -> Boolean = { false },
+    ): Boolean {
+        if (!io.exists(target) || io.isSymbolicLink(target)) return false
+        if (io.isDirectory(target) != isDir) return false
+        return if (isDir) {
+            if (expectedManifest == null) true
+            else computeDirectoryManifest(target, isCancelled) == expectedManifest
+        } else {
+            if (expectedSha256 != null) {
+                val actual = io.computeSha256(target, isCancelled)
+                actual != null && actual.equals(expectedSha256, ignoreCase = true)
+            } else if (fallbackSizeBytes != null && fallbackSizeBytes >= 0L) {
+                io.length(target) == fallbackSizeBytes
+            } else {
+                true
+            }
+        }
+    }
+
+    private fun extractMetaEntryId(fileName: String): String? {
+        return when {
+            fileName.endsWith(META_EXT) -> fileName.removeSuffix(META_EXT)
+            fileName.endsWith(META_BAK_EXT) -> fileName.removeSuffix(META_BAK_EXT)
+            fileName.endsWith(META_NEW_EXT) -> fileName.removeSuffix(META_NEW_EXT)
+            else -> null
+        }?.takeIf { it.isNotBlank() }
+    }
+
     private fun writeMetadata(metaDir: File, entry: TrashEntry) {
-        if (!metaDir.exists() && !metaDir.mkdirs()) {
+        if (!io.exists(metaDir) && !io.mkdirs(metaDir)) {
             throw IOException("Cannot create trash metadata dir: ${metaDir.absolutePath}")
         }
         val props = Properties().apply {
@@ -784,20 +1137,32 @@ class RecycleBinManager(
             setProperty("volumeRootPath", entry.volumeRootPath)
             setProperty("transactionState", entry.transactionState.name)
             setProperty("sha256", entry.sha256 ?: "")
+            setProperty("restoreTargetPath", entry.restoreTargetPath ?: "")
+            setProperty("restoreBackupPath", entry.restoreBackupPath ?: "")
+            setProperty("restoreIsReplace", entry.restoreIsReplace.toString())
+            setProperty("restoreExpectedSha256", entry.restoreExpectedSha256 ?: "")
+            if (entry.restoreExpectedManifest != null) {
+                setProperty("restoreExpectedManifest", entry.restoreExpectedManifest)
+            }
+            setProperty("restoreBackupExpectedSha256", entry.restoreBackupExpectedSha256 ?: "")
+            if (entry.restoreBackupExpectedManifest != null) {
+                setProperty("restoreBackupExpectedManifest", entry.restoreBackupExpectedManifest)
+            }
         }
 
         val primary = File(metaDir, "${entry.id}$META_EXT")
         val newFile = File(metaDir, "${entry.id}$META_NEW_EXT")
         val bakFile = File(metaDir, "${entry.id}$META_BAK_EXT")
 
-        FileOutputStream(newFile).use { fos ->
-            val writer = OutputStreamWriter(fos, Charsets.UTF_8)
-            props.store(writer, null)
-            writer.flush()
-            fos.flush()
-            if (syncMetadataWrites) {
-                runCatching { fos.fd.sync() }
+        try {
+            io.openOutputStream(newFile, syncOnClose = syncMetadataWrites).use { out ->
+                val writer = OutputStreamWriter(out, Charsets.UTF_8)
+                props.store(writer, null)
+                writer.flush()
             }
+        } catch (t: Throwable) {
+            newFile.delete()
+            throw t
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O || Build.VERSION.SDK_INT == 0) {
@@ -825,7 +1190,7 @@ class RecycleBinManager(
     private fun readMetadata(file: File): TrashEntry? {
         return runCatching {
             val props = Properties()
-            FileInputStream(file).use { fis ->
+            io.openInputStream(file).use { fis ->
                 InputStreamReader(fis, Charsets.UTF_8).use { reader ->
                     props.load(reader)
                 }
@@ -842,6 +1207,13 @@ class RecycleBinManager(
             val stateName = props.getProperty("transactionState") ?: TrashTransactionState.TRASHED.name
             val state = TrashTransactionState.valueOf(stateName)
             val sha = props.getProperty("sha256")?.takeIf { it.isNotBlank() }
+            val restoreTargetPath = props.getProperty("restoreTargetPath")?.takeIf { it.isNotBlank() }
+            val restoreBackupPath = props.getProperty("restoreBackupPath")?.takeIf { it.isNotBlank() }
+            val restoreIsReplace = props.getProperty("restoreIsReplace")?.toBooleanStrictOrNull() ?: false
+            val restoreExpectedSha256 = props.getProperty("restoreExpectedSha256")?.takeIf { it.isNotBlank() }
+            val restoreExpectedManifest = props.getProperty("restoreExpectedManifest")
+            val restoreBackupExpectedSha256 = props.getProperty("restoreBackupExpectedSha256")?.takeIf { it.isNotBlank() }
+            val restoreBackupExpectedManifest = props.getProperty("restoreBackupExpectedManifest")
 
             TrashEntry(
                 id = id,
@@ -855,6 +1227,13 @@ class RecycleBinManager(
                 volumeRootPath = volumeRootPath,
                 transactionState = state,
                 sha256 = sha,
+                restoreTargetPath = restoreTargetPath,
+                restoreBackupPath = restoreBackupPath,
+                restoreIsReplace = restoreIsReplace,
+                restoreExpectedSha256 = restoreExpectedSha256,
+                restoreExpectedManifest = restoreExpectedManifest,
+                restoreBackupExpectedSha256 = restoreBackupExpectedSha256,
+                restoreBackupExpectedManifest = restoreBackupExpectedManifest,
             )
         }.getOrNull()
     }

@@ -1,0 +1,230 @@
+package com.example.docs
+
+import org.w3c.dom.Document
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import javax.xml.XMLConstants
+import javax.xml.parsers.DocumentBuilder
+import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.transform.OutputKeys
+import javax.xml.transform.TransformerFactory
+import javax.xml.transform.dom.DOMSource
+import javax.xml.transform.stream.StreamResult
+
+enum class OoxmlKind {
+    DOCX,
+    XLSX,
+}
+
+sealed class OoxmlValidationResult {
+    data object Valid : OoxmlValidationResult()
+    data class Invalid(val reason: String) : OoxmlValidationResult()
+}
+
+/**
+ * Security & structural validation utilities for OOXML packages (DOCX / XLSX).
+ * Enforces XXE/DTD disablement, zip-slip traversal rejection, entry count/size/ratio caps,
+ * and structural package completeness before committing any document save.
+ */
+object OoxmlSecurity {
+
+    const val MAX_PACKAGE_BYTES: Long = 24L * 1024L * 1024L // 24 MB
+    const val MAX_XML_ENTRY_BYTES: Long = 8L * 1024L * 1024L // 8 MB per XML entry
+    const val MAX_MEDIA_ENTRY_BYTES: Long = 4L * 1024L * 1024L // 4 MB per embedded media entry
+    const val MAX_TOTAL_UNCOMPRESSED_BYTES: Long = 32L * 1024L * 1024L // 32 MB ZIP bomb ceiling
+    const val MAX_ENTRY_COUNT: Int = 512
+    const val MAX_COMPRESSION_RATIO: Long = 100L
+    const val RATIO_CHECK_MIN_BYTES: Long = 256L * 1024L
+
+    fun newSecureDocumentBuilder(): DocumentBuilder {
+        val factory = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+            isValidating = false
+            isXIncludeAware = false
+            isExpandEntityReferences = false
+            runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
+            runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+            runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+            runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+            runCatching { setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
+        }
+        return factory.newDocumentBuilder().apply {
+            setEntityResolver { _, _ -> throw IOException("External XML entities and DTDs are forbidden") }
+        }
+    }
+
+    fun parseXmlStrict(bytes: ByteArray): Document {
+        if (bytes.isEmpty()) throw IOException("Empty XML content")
+        if (bytes.size.toLong() > MAX_XML_ENTRY_BYTES) {
+            throw IOException("XML entry exceeds safe memory limit (${bytes.size} bytes)")
+        }
+        if (containsUnsafeDtdOrEntityDeclaration(bytes)) {
+            throw IOException("XML DOCTYPE and ENTITY declarations are forbidden")
+        }
+        return ByteArrayInputStream(bytes).use { stream ->
+            newSecureDocumentBuilder().parse(stream)
+        }
+    }
+
+    private fun containsUnsafeDtdOrEntityDeclaration(bytes: ByteArray): Boolean {
+        val sampleLen = minOf(bytes.size, 8192)
+        // Inspect ASCII-folded characters (ignoring 0x00 bytes from UTF-16 encodings)
+        val sb = StringBuilder(sampleLen)
+        for (i in 0 until sampleLen) {
+            val b = bytes[i].toInt() and 0xFF
+            if (b != 0) sb.append(b.toChar().lowercaseChar())
+        }
+        val head = sb.toString()
+        return head.contains("<!doctype") || head.contains("<!entity")
+    }
+
+    fun serializeXml(doc: Document): ByteArray {
+        val transformerFactory = TransformerFactory.newInstance().apply {
+            runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
+            runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "") }
+            runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalStylesheet", "") }
+        }
+        val transformer = transformerFactory.newTransformer().apply {
+            setOutputProperty(OutputKeys.ENCODING, "UTF-8")
+            setOutputProperty(OutputKeys.METHOD, "xml")
+            setOutputProperty(OutputKeys.INDENT, "no")
+            setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "no")
+        }
+        val out = ByteArrayOutputStream()
+        transformer.transform(DOMSource(doc), StreamResult(out))
+        return out.toByteArray()
+    }
+
+    fun isSafeArchiveEntryName(name: String): Boolean {
+        if (name.isBlank()) return false
+        if (name.contains('\u0000')) return false
+        val normalized = name.replace('\\', '/')
+        if (normalized.startsWith("/")) return false
+        val segments = normalized.split('/')
+        if (segments.any { it == ".." || it == "." }) return false
+        return true
+    }
+
+    fun readEntryBytesBounded(
+        zip: ZipFile,
+        entry: ZipEntry,
+        maxBytes: Long = MAX_XML_ENTRY_BYTES,
+    ): ByteArray {
+        if (!isSafeArchiveEntryName(entry.name)) {
+            throw IOException("Unsafe archive entry path: ${entry.name}")
+        }
+        if (entry.size > maxBytes) {
+            throw IOException("Archive entry '${entry.name}' exceeds size ceiling")
+        }
+        val compressedSize = entry.compressedSize
+        val baos = ByteArrayOutputStream()
+        zip.getInputStream(entry).use { input ->
+            val buf = ByteArray(16 * 1024)
+            var totalRead = 0L
+            while (true) {
+                val read = input.read(buf)
+                if (read == -1) break
+                totalRead += read
+                if (totalRead > maxBytes) {
+                    throw IOException("Archive entry '${entry.name}' exceeded max decoded size")
+                }
+                if (compressedSize > 0L && totalRead > RATIO_CHECK_MIN_BYTES && (totalRead / compressedSize) > MAX_COMPRESSION_RATIO) {
+                    throw IOException("Archive entry '${entry.name}' triggered compression ratio limit")
+                }
+                baos.write(buf, 0, read)
+            }
+        }
+        return baos.toByteArray()
+    }
+
+    fun validateOoxmlPackageFile(file: File, expectedKind: OoxmlKind): OoxmlValidationResult {
+        if (!file.exists() || !file.isFile) {
+            return OoxmlValidationResult.Invalid("الملف المؤقت غير موجود")
+        }
+        val length = file.length()
+        if (length <= 0L) {
+            return OoxmlValidationResult.Invalid("حزمة المستند فارغة")
+        }
+        if (length > MAX_PACKAGE_BYTES) {
+            return OoxmlValidationResult.Invalid("حجم المستند يتجاوز الحد الآمن للمعالجة")
+        }
+
+        return runCatching {
+            ZipFile(file).use { zip ->
+                val seenEntries = HashSet<String>()
+                var totalEntries = 0
+                var totalUncompressed = 0L
+                val entriesEnum = zip.entries()
+                while (entriesEnum.hasMoreElements()) {
+                    val entry = entriesEnum.nextElement()
+                    totalEntries++
+                    if (totalEntries > MAX_ENTRY_COUNT) {
+                        return@use OoxmlValidationResult.Invalid("عدد مكونات الحزمة يتجاوز الحد المسموح")
+                    }
+                    if (!isSafeArchiveEntryName(entry.name)) {
+                        return@use OoxmlValidationResult.Invalid("مسار غير آمن داخل الحزمة: ${entry.name}")
+                    }
+                    if (!seenEntries.add(entry.name)) {
+                        return@use OoxmlValidationResult.Invalid("عنصر مكرر داخل الحزمة: ${entry.name}")
+                    }
+                    if (entry.name.equals("EncryptedPackage", ignoreCase = true) ||
+                        entry.name.equals("EncryptionInfo", ignoreCase = true)
+                    ) {
+                        return@use OoxmlValidationResult.Invalid("المستند مشفر أو محمي بكلمة مرور")
+                    }
+                    val reported = entry.size
+                    if (reported > 0L) {
+                        totalUncompressed += reported
+                        if (totalUncompressed > MAX_TOTAL_UNCOMPRESSED_BYTES) {
+                            return@use OoxmlValidationResult.Invalid("الحجم غير المضغوط للحزمة يتجاوز الحد الآمن")
+                        }
+                    }
+                }
+
+                val contentTypesEntry = zip.getEntry("[Content_Types].xml")
+                    ?: return@use OoxmlValidationResult.Invalid("ينقص الملف [Content_Types].xml")
+                val rootRelsEntry = zip.getEntry("_rels/.rels")
+                    ?: return@use OoxmlValidationResult.Invalid("ينقص الملف _rels/.rels")
+
+                parseXmlStrict(readEntryBytesBounded(zip, contentTypesEntry))
+                parseXmlStrict(readEntryBytesBounded(zip, rootRelsEntry))
+
+                when (expectedKind) {
+                    OoxmlKind.DOCX -> {
+                        val docEntry = zip.getEntry("word/document.xml")
+                            ?: return@use OoxmlValidationResult.Invalid("ينقص الملف الرئيسي word/document.xml")
+                        val docXml = parseXmlStrict(readEntryBytesBounded(zip, docEntry))
+                        val bodyNodes = docXml.getElementsByTagNameNS("*", "body")
+                        if (bodyNodes.length == 0 && docXml.getElementsByTagName("w:body").length == 0) {
+                            return@use OoxmlValidationResult.Invalid("بنية word/document.xml تفتقر إلى العنصر body")
+                        }
+                    }
+                    OoxmlKind.XLSX -> {
+                        val wbEntry = zip.getEntry("xl/workbook.xml")
+                            ?: return@use OoxmlValidationResult.Invalid("ينقص الملف الرئيسي xl/workbook.xml")
+                        val wbXml = parseXmlStrict(readEntryBytesBounded(zip, wbEntry))
+                        val sheets = wbXml.getElementsByTagNameNS("*", "sheet")
+                        if (sheets.length == 0 && wbXml.getElementsByTagName("sheet").length == 0) {
+                            return@use OoxmlValidationResult.Invalid("المصنف لا يحتوي على أي ورقة عمل صالحة")
+                        }
+                        val wbRels = zip.getEntry("xl/_rels/workbook.xml.rels")
+                            ?: return@use OoxmlValidationResult.Invalid("ينقص ملف علاقات المصنف xl/_rels/workbook.xml.rels")
+                        parseXmlStrict(readEntryBytesBounded(zip, wbRels))
+                        val sheet1 = zip.entries().toList().firstOrNull {
+                            it.name.startsWith("xl/worksheets/") && it.name.endsWith(".xml")
+                        } ?: return@use OoxmlValidationResult.Invalid("لا توجد أوراق عمل XML صالحة داخل xl/worksheets/")
+                        parseXmlStrict(readEntryBytesBounded(zip, sheet1))
+                    }
+                }
+
+                OoxmlValidationResult.Valid
+            }
+        }.getOrElse { err ->
+            OoxmlValidationResult.Invalid(err.message ?: "ملف OOXML تالف أو غير صالح")
+        }
+    }
+}

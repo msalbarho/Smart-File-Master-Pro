@@ -45,7 +45,15 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.EnumMap
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+
+enum class NewDocumentKind(val extension: String, val defaultBaseName: String) {
+    TXT("txt", "document"),
+    DOCX("docx", "document"),
+    CSV("csv", "table"),
+    XLSX("xlsx", "workbook"),
+}
 
 class ExplorerViewModel @JvmOverloads constructor(
     application: Application,
@@ -162,7 +170,11 @@ class ExplorerViewModel @JvmOverloads constructor(
         }
         initJob = viewModelScope.launch {
             recoveryJob.join()
-            restoreFromRoots(fileRepository.getStorageRoots())
+            val roots = fileRepository.getStorageRoots()
+            runCatching {
+                fileRepository.recoverInterruptedTrashOperations(roots.filter { !it.isAppPrivate })
+            }
+            restoreFromRoots(roots)
         }
     }
 
@@ -683,6 +695,82 @@ class ExplorerViewModel @JvmOverloads constructor(
                         OperationMessageLocalizer.errorMessage(getApplication(), err.errorCode, err.message.orEmpty())
                     } else {
                         err.message ?: "تعذر إنشاء الملف"
+                    }
+                    _statusMessages.tryEmit(msg)
+                }
+        }
+    }
+
+    fun normalizeDocumentFileName(rawName: String, kind: NewDocumentKind): String {
+        val trimmed = rawName.trim()
+        if (trimmed.isEmpty()) return ""
+        val suffix = ".${kind.extension}"
+        return if (trimmed.lowercase(Locale.ROOT).endsWith(suffix)) {
+            trimmed
+        } else {
+            "$trimmed$suffix"
+        }
+    }
+
+    fun createDocument(
+        paneId: PaneId,
+        kind: NewDocumentKind,
+        rawName: String,
+        onCreated: (File) -> Unit = {},
+    ) {
+        if (isShowingInstalledApplications(paneId)) return
+        val currentPath = getPane(paneId).currentPath
+        if (currentPath.isBlank()) {
+            _statusMessages.tryEmit("المجلد الحالي غير متاح")
+            return
+        }
+        val finalName = normalizeDocumentFileName(rawName, kind)
+        val validationError = validateNewEntryName(finalName)
+        if (validationError != null) {
+            _statusMessages.tryEmit(validationError)
+            return
+        }
+        viewModelScope.launch {
+            recoveryJob.join()
+            val parentDir = File(currentPath)
+            val saver = com.example.docs.DocumentTransactionSaver(
+                draftDir = File(getApplication<Application>().filesDir, "sfm_doc_drafts"),
+            )
+            val result = when (kind) {
+                NewDocumentKind.TXT -> saver.createNewDocument(
+                    parentDir = parentDir,
+                    fileName = finalName,
+                    writePayload = { /* Empty UTF-8 text file */ },
+                )
+                NewDocumentKind.CSV -> saver.createNewDocument(
+                    parentDir = parentDir,
+                    fileName = finalName,
+                    writePayload = { /* Empty UTF-8 CSV file */ },
+                )
+                NewDocumentKind.DOCX -> com.example.docs.DocxDocumentEngine.createEmptyDocx(
+                    parentDir = parentDir,
+                    fileName = finalName,
+                    initialText = "",
+                    saver = saver,
+                )
+                NewDocumentKind.XLSX -> com.example.docs.XlsxDocumentEngine.createEmptyXlsx(
+                    parentDir = parentDir,
+                    fileName = finalName,
+                    sheetName = "Sheet1",
+                    saver = saver,
+                )
+            }
+            result
+                .onSuccess { created ->
+                    _statusMessages.tryEmit("تم إنشاء المستند: ${created.name}")
+                    refreshAffectedPanes(currentPath, created.absolutePath)
+                    onCreated(created)
+                }
+                .onFailure { err ->
+                    val msg = if (err is FileOperationException) {
+                        OperationMessageLocalizer.errorMessage(getApplication(), err.errorCode, err.message.orEmpty())
+                    } else {
+                        err.message ?: "تعذر إنشاء المستند"
                     }
                     _statusMessages.tryEmit(msg)
                 }

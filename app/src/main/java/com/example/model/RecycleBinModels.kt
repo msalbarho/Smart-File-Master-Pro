@@ -19,6 +19,13 @@ data class TrashEntry(
     val volumeRootPath: String,
     val transactionState: TrashTransactionState,
     val sha256: String? = null,
+    val restoreTargetPath: String? = null,
+    val restoreBackupPath: String? = null,
+    val restoreIsReplace: Boolean = false,
+    val restoreExpectedSha256: String? = null,
+    val restoreExpectedManifest: String? = null,
+    val restoreBackupExpectedSha256: String? = null,
+    val restoreBackupExpectedManifest: String? = null,
 )
 
 enum class TrashSortField(val labelAr: String, val labelEn: String) {
@@ -70,5 +77,6 @@ data class TrashRecoveryReport(
     val recoveredCount: Int = 0,
     val rolledBackCount: Int = 0,
     val cleanedOrphansCount: Int = 0,
+    val ambiguousCount: Int = 0,
     val warnings: List<String> = emptyList(),
 )

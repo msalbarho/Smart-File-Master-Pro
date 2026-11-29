@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.TextDecrease
 import androidx.compose.material.icons.rounded.TextIncrease
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,13 +72,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.docs.CsvTableParser
+import com.example.docs.DocumentFileBaseline
+import com.example.docs.DocumentSaveResult
+import com.example.docs.DocumentTransactionSaver
+import com.example.docs.LineSeparatorStyle
+import com.example.docs.TextDocumentCodec
+import com.example.docs.TextEncodeResult
 import com.example.ui.theme.LocalAppColors
 import com.example.ui.theme.NotoSansArabicFontFamily
 import com.example.ui.theme.RobotoFontFamily
@@ -85,28 +97,51 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
+
+private enum class PendingLeaveAction {
+    CLOSE_SCREEN,
+    EXIT_EDIT_MODE,
+}
 
 @Composable
 fun TextViewerScreen(
     filePath: String,
+    initialEditMode: Boolean = false,
+    onFileSaved: (String) -> Unit = {},
     onBack: () -> Unit,
 ) {
-    BackHandler(onBack = onBack)
     val context = LocalContext.current
     val appColors = LocalAppColors.current
     val clipboardManager = LocalClipboardManager.current
-    val file = remember(filePath) { File(filePath) }
+    val saver = remember(context) {
+        DocumentTransactionSaver(draftDir = File(context.filesDir, "sfm_doc_drafts"))
+    }
+    var currentFilePath by remember(filePath) { mutableStateOf(filePath) }
+    val file = remember(currentFilePath) { File(currentFilePath) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
-    var encodingChoice by remember(filePath) { mutableStateOf(TextEncodingChoice.AUTO) }
-    var maxLoadBytes by remember(filePath) { mutableIntStateOf(TextViewerUtils.DEFAULT_MAX_BYTES) }
-    var document by remember(filePath) { mutableStateOf<LoadedTextDocument?>(null) }
-    var isLoading by remember(filePath) { mutableStateOf(true) }
+    var encodingChoice by remember(currentFilePath) { mutableStateOf(TextEncodingChoice.AUTO) }
+    var maxLoadBytes by remember(currentFilePath) { mutableIntStateOf(TextViewerUtils.DEFAULT_MAX_BYTES) }
+    var document by remember(currentFilePath) { mutableStateOf<LoadedTextDocument?>(null) }
+    var baseline by remember(currentFilePath) { mutableStateOf<DocumentFileBaseline?>(null) }
+    var lineSeparator by remember(currentFilePath) { mutableStateOf(LineSeparatorStyle.LF) }
+    var isLoading by remember(currentFilePath) { mutableStateOf(true) }
+    var reloadNonce by remember(currentFilePath) { mutableIntStateOf(0) }
+
+    // Unified Reading -> Edit Mode state
+    var isEditMode by remember(filePath) { mutableStateOf(false) }
+    var originalNormalizedText by remember(currentFilePath) { mutableStateOf("") }
+    var editorValue by remember(currentFilePath) { mutableStateOf(TextFieldValue("")) }
+    val history = remember(currentFilePath) { EditHistoryStack<TextFieldValue>() }
+    var lastHistoryPushMs by remember(currentFilePath) { mutableStateOf(0L) }
+    var isSaving by remember { mutableStateOf(false) }
 
     var showSearchBar by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var replaceQuery by remember { mutableStateOf("") }
     var currentMatchCursor by remember { mutableIntStateOf(0) }
 
     var fontSizeSp by remember { mutableFloatStateOf(13.5f) }
@@ -114,11 +149,53 @@ fun TextViewerScreen(
     var wordWrap by remember { mutableStateOf(true) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showEncodingMenu by remember { mutableStateOf(false) }
+    val isCsvOrTsv = remember(currentFilePath) {
+        val ext = file.extension.lowercase(Locale.ROOT)
+        ext == "csv" || ext == "tsv"
+    }
+    var showCsvTable by remember(currentFilePath) { mutableStateOf(false) }
 
-    LaunchedEffect(filePath, encodingChoice, maxLoadBytes) {
+    // Safe Dialog states
+    var pendingLeaveAction by remember { mutableStateOf<PendingLeaveAction?>(null) }
+    var showSaveAsDialog by remember { mutableStateOf(false) }
+    var overwriteCandidate by remember { mutableStateOf<File?>(null) }
+    var externalConflictState by remember { mutableStateOf<DocumentSaveResult.ExternalConflict?>(null) }
+    var unmappablePrompt by remember { mutableStateOf<TextEncodeResult.UnmappableCharacters?>(null) }
+
+    val isDirty = isEditMode && editorValue.text != originalNormalizedText
+    val canEditDocument = remember(document, currentFilePath) {
+        val doc = document
+        doc != null &&
+            doc.errorMessage == null &&
+            !doc.looksBinary &&
+            !doc.isTruncated &&
+            doc.totalBytes <= TextDocumentCodec.MAX_EDITABLE_BYTES &&
+            TextDocumentCodec.isSafeEditableTextExtension(file.name) &&
+            file.canWrite()
+    }
+
+    LaunchedEffect(currentFilePath, encodingChoice, maxLoadBytes, reloadNonce) {
         isLoading = true
-        document = withContext(Dispatchers.IO) {
+        val loadedRead = withContext(Dispatchers.IO) {
             TextViewerUtils.loadTextBounded(file, encodingChoice, maxLoadBytes)
+        }
+        document = loadedRead
+        if (!loadedRead.isTruncated && !loadedRead.looksBinary && loadedRead.errorMessage == null) {
+            val editablePayload = withContext(Dispatchers.IO) {
+                TextDocumentCodec.loadForEditing(file, encodingChoice, saver)
+            }
+            baseline = editablePayload.baseline
+            lineSeparator = editablePayload.lineSeparator
+            originalNormalizedText = editablePayload.normalizedText
+            if (!isEditMode || reloadNonce > 0) {
+                editorValue = TextFieldValue(editablePayload.normalizedText)
+                history.clear()
+            }
+            if (initialEditMode && editablePayload.isEditable && reloadNonce == 0) {
+                isEditMode = true
+            }
+        } else {
+            baseline = withContext(Dispatchers.IO) { saver.captureBaseline(file) }
         }
         isLoading = false
     }
@@ -130,10 +207,138 @@ fun TextViewerScreen(
     LaunchedEffect(matchLineIndices) {
         currentMatchCursor = 0
         val firstLine = matchLineIndices.firstOrNull()
-        if (firstLine != null) {
+        if (firstLine != null && !isEditMode) {
             listState.animateScrollToItem(firstLine)
         }
     }
+
+    fun requestLeave(action: PendingLeaveAction) {
+        if (isDirty) {
+            pendingLeaveAction = action
+        } else {
+            when (action) {
+                PendingLeaveAction.CLOSE_SCREEN -> onBack()
+                PendingLeaveAction.EXIT_EDIT_MODE -> isEditMode = false
+            }
+        }
+    }
+
+    fun applyTextChange(next: TextFieldValue, forceSnapshot: Boolean = false) {
+        if (next.text != editorValue.text) {
+            val now = System.currentTimeMillis()
+            if (forceSnapshot || (now - lastHistoryPushMs) > 600L || kotlin.math.abs(next.text.length - editorValue.text.length) > 1) {
+                history.pushSnapshot(editorValue)
+                lastHistoryPushMs = now
+            }
+        }
+        editorValue = next
+    }
+
+    fun performSave(
+        forceUtf8: Boolean = false,
+        allowConflictOverride: Boolean = false,
+        afterSuccess: (() -> Unit)? = null,
+    ) {
+        val doc = document ?: return
+        val targetCharset = if (forceUtf8) "UTF-8" else doc.detectedCharset
+        val includeBom = if (forceUtf8) false else doc.hadBom
+        scope.launch {
+            isSaving = true
+            val encoded = withContext(Dispatchers.Default) {
+                TextDocumentCodec.encodeForSave(
+                    normalizedText = editorValue.text,
+                    charsetName = targetCharset,
+                    includeBom = includeBom,
+                    lineSeparator = lineSeparator,
+                )
+            }
+            when (encoded) {
+                is TextEncodeResult.UnmappableCharacters -> {
+                    isSaving = false
+                    unmappablePrompt = encoded
+                }
+                is TextEncodeResult.Success -> {
+                    val result = saver.saveExisting(
+                        targetFile = file,
+                        baseline = baseline ?: saver.captureBaseline(file),
+                        allowExternalConflictOverride = allowConflictOverride,
+                        estimatedPayloadBytes = encoded.bytes.size.toLong(),
+                        writePayload = { out -> out.write(encoded.bytes) },
+                        validator = { temp ->
+                            if (temp.length() != encoded.bytes.size.toLong()) {
+                                Result.failure(IllegalStateException("عدم تطابق حجم البيانات المكتوبة"))
+                            } else Result.success(Unit)
+                        },
+                    )
+                    isSaving = false
+                    when (result) {
+                        is DocumentSaveResult.Success -> {
+                            baseline = result.newBaseline
+                            originalNormalizedText = editorValue.text
+                            if (forceUtf8) encodingChoice = TextEncodingChoice.UTF_8
+                            reloadNonce++
+                            onFileSaved(result.savedFile.absolutePath)
+                            snackbarHostState.showSnackbar(context.getString(R.string.doc_saved_toast))
+                            afterSuccess?.invoke()
+                        }
+                        is DocumentSaveResult.ExternalConflict -> externalConflictState = result
+                        is DocumentSaveResult.DestinationExists -> Unit
+                        is DocumentSaveResult.Failure -> {
+                            snackbarHostState.showSnackbar(result.reason)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun performSaveAs(destination: File, overwrite: Boolean = false, forceUtf8: Boolean = false) {
+        val doc = document ?: return
+        val targetCharset = if (forceUtf8) "UTF-8" else doc.detectedCharset
+        val includeBom = if (forceUtf8) false else doc.hadBom
+        scope.launch {
+            isSaving = true
+            val encoded = withContext(Dispatchers.Default) {
+                TextDocumentCodec.encodeForSave(
+                    normalizedText = editorValue.text,
+                    charsetName = targetCharset,
+                    includeBom = includeBom,
+                    lineSeparator = lineSeparator,
+                )
+            }
+            when (encoded) {
+                is TextEncodeResult.UnmappableCharacters -> {
+                    isSaving = false
+                    unmappablePrompt = encoded
+                }
+                is TextEncodeResult.Success -> {
+                    val result = saver.saveAs(
+                        destinationFile = destination,
+                        overwrite = overwrite,
+                        estimatedPayloadBytes = encoded.bytes.size.toLong(),
+                        writePayload = { out -> out.write(encoded.bytes) },
+                    )
+                    isSaving = false
+                    when (result) {
+                        is DocumentSaveResult.Success -> {
+                            showSaveAsDialog = false
+                            overwriteCandidate = null
+                            currentFilePath = result.savedFile.absolutePath
+                            baseline = result.newBaseline
+                            originalNormalizedText = editorValue.text
+                            onFileSaved(result.savedFile.absolutePath)
+                            snackbarHostState.showSnackbar(context.getString(R.string.doc_saved_toast))
+                        }
+                        is DocumentSaveResult.DestinationExists -> overwriteCandidate = result.destinationFile
+                        is DocumentSaveResult.Failure -> snackbarHostState.showSnackbar(result.reason)
+                        is DocumentSaveResult.ExternalConflict -> Unit
+                    }
+                }
+            }
+        }
+    }
+
+    BackHandler { requestLeave(PendingLeaveAction.CLOSE_SCREEN) }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -149,31 +354,64 @@ fun TextViewerScreen(
                             .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(onClick = onBack, modifier = Modifier.testTag("text_back_button")) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = stringResource(R.string.cd_back),
-                            )
+                        IconButton(
+                            onClick = { requestLeave(PendingLeaveAction.CLOSE_SCREEN) },
+                            modifier = Modifier.testTag("text_back_button"),
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = file.name,
-                                fontFamily = RobotoFontFamily,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 15.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = if (isDirty) "${file.name} *" else file.name,
+                                    fontFamily = RobotoFontFamily,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 15.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (isDirty) UnsavedChangesBadge()
+                            }
                             val doc = document
                             if (doc != null) {
                                 val bomBadge = if (doc.hadBom) " BOM" else ""
+                                val modeText = if (isEditMode) stringResource(R.string.doc_mode_editing) else stringResource(R.string.doc_mode_read_only)
                                 Text(
-                                    text = "${doc.detectedCharset}$bomBadge • ${FileFormatters.formatSize(doc.totalBytes)} • ${doc.lines.size} سطر",
+                                    text = "$modeText • ${doc.detectedCharset}$bomBadge (${lineSeparator.label}) • ${FileFormatters.formatSize(doc.totalBytes)}",
                                     fontFamily = RobotoFontFamily,
                                     fontSize = 11.sp,
-                                    color = Color.White.copy(alpha = 0.74f),
+                                    color = Color.White.copy(alpha = 0.78f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (canEditDocument) {
+                            DocumentEditToggleButton(
+                                isEditing = isEditMode,
+                                enabled = !isLoading,
+                                onToggle = {
+                                    if (isEditMode) {
+                                        requestLeave(PendingLeaveAction.EXIT_EDIT_MODE)
+                                    } else {
+                                        showCsvTable = false
+                                        val offset = estimateLineOffset(originalNormalizedText, listState.firstVisibleItemIndex)
+                                        editorValue = TextFieldValue(originalNormalizedText, TextRange(offset))
+                                        isEditMode = true
+                                    }
+                                },
+                            )
+                        }
+                        if (isCsvOrTsv && !isEditMode) {
+                            IconButton(
+                                onClick = { showCsvTable = !showCsvTable },
+                                modifier = Modifier.testTag("csv_table_toggle"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.TableChart,
+                                    contentDescription = stringResource(if (showCsvTable) R.string.doc_csv_text_view else R.string.doc_csv_table_view),
+                                    tint = if (showCsvTable) Color(0xFFFFD54F) else Color.White,
                                 )
                             }
                         }
@@ -185,11 +423,11 @@ fun TextViewerScreen(
                         }
                         IconButton(
                             onClick = {
-                                val joined = lines.joinToString("\n")
-                                clipboardManager.setText(AnnotatedString(joined))
+                                val content = if (isEditMode) editorValue.text else lines.joinToString("\n")
+                                clipboardManager.setText(AnnotatedString(content))
                                 scope.launch { snackbarHostState.showSnackbar("تم نسخ النص المعروض") }
                             },
-                            enabled = lines.isNotEmpty(),
+                            enabled = lines.isNotEmpty() || editorValue.text.isNotEmpty(),
                             modifier = Modifier.testTag("text_copy_all_button"),
                         ) {
                             Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.text_copy_all))
@@ -209,9 +447,7 @@ fun TextViewerScreen(
                                             Text("تصغير الخط (${fontSizeSp.toInt()})", fontFamily = NotoSansArabicFontFamily)
                                         }
                                     },
-                                    onClick = {
-                                        fontSizeSp = (fontSizeSp - 1.5f).coerceAtLeast(10f)
-                                    },
+                                    onClick = { fontSizeSp = (fontSizeSp - 1.5f).coerceAtLeast(10f) },
                                 )
                                 DropdownMenuItem(
                                     text = {
@@ -220,41 +456,34 @@ fun TextViewerScreen(
                                             Text("تكبير الخط (${fontSizeSp.toInt()})", fontFamily = NotoSansArabicFontFamily)
                                         }
                                     },
-                                    onClick = {
-                                        fontSizeSp = (fontSizeSp + 1.5f).coerceAtMost(24f)
-                                    },
+                                    onClick = { fontSizeSp = (fontSizeSp + 1.5f).coerceAtMost(24f) },
                                 )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.text_line_numbers), fontFamily = NotoSansArabicFontFamily) },
                                     trailingIcon = { if (showLineNumbers) Icon(Icons.Rounded.Check, null) },
-                                    onClick = {
-                                        showLineNumbers = !showLineNumbers
-                                        showMoreMenu = false
-                                    },
+                                    onClick = { showLineNumbers = !showLineNumbers; showMoreMenu = false },
                                 )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.text_word_wrap), fontFamily = NotoSansArabicFontFamily) },
                                     trailingIcon = { if (wordWrap) Icon(Icons.Rounded.Check, null) },
-                                    onClick = {
-                                        wordWrap = !wordWrap
-                                        showMoreMenu = false
-                                    },
+                                    onClick = { wordWrap = !wordWrap; showMoreMenu = false },
                                 )
                                 DropdownMenuItem(
                                     text = { Text("${stringResource(R.string.text_encoding_label)}: ${encodingChoice.label}", fontFamily = NotoSansArabicFontFamily) },
-                                    onClick = {
-                                        showMoreMenu = false
-                                        showEncodingMenu = true
-                                    },
+                                    enabled = !isDirty,
+                                    onClick = { showMoreMenu = false; showEncodingMenu = true },
                                 )
+                                if (canEditDocument) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.doc_action_save_as), fontFamily = NotoSansArabicFontFamily) },
+                                        onClick = { showMoreMenu = false; showSaveAsDialog = true },
+                                    )
+                                }
                                 HorizontalDivider()
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.action_share), fontFamily = NotoSansArabicFontFamily) },
                                     leadingIcon = { Icon(Icons.Rounded.Share, null) },
-                                    onClick = {
-                                        showMoreMenu = false
-                                        FileFormatters.shareFiles(context, listOf(file))
-                                    },
+                                    onClick = { showMoreMenu = false; FileFormatters.shareFiles(context, listOf(file)) },
                                 )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.action_open_with), fontFamily = NotoSansArabicFontFamily) },
@@ -272,15 +501,54 @@ fun TextViewerScreen(
                                     DropdownMenuItem(
                                         text = { Text(choice.label, fontFamily = NotoSansArabicFontFamily) },
                                         trailingIcon = { if (choice == encodingChoice) Icon(Icons.Rounded.Check, null) },
-                                        onClick = {
-                                            showEncodingMenu = false
-                                            encodingChoice = choice
-                                        },
+                                        onClick = { showEncodingMenu = false; encodingChoice = choice },
                                     )
                                 }
                             }
                         }
                     }
+                }
+
+                if (isEditMode) {
+                    val sel = editorValue.selection
+                    TextEditorActionBar(
+                        canUndo = history.canUndo,
+                        canRedo = history.canRedo,
+                        hasSelection = !sel.collapsed,
+                        isDirty = isDirty,
+                        isSaving = isSaving,
+                        onUndo = { history.undo(editorValue)?.let { editorValue = it } },
+                        onRedo = { history.redo(editorValue)?.let { editorValue = it } },
+                        onCut = {
+                            if (!sel.collapsed) {
+                                val min = minOf(sel.start, sel.end)
+                                val max = maxOf(sel.start, sel.end)
+                                clipboardManager.setText(AnnotatedString(editorValue.text.substring(min, max)))
+                                val newText = editorValue.text.removeRange(min, max)
+                                applyTextChange(TextFieldValue(newText, TextRange(min)), forceSnapshot = true)
+                            }
+                        },
+                        onCopy = {
+                            if (!sel.collapsed) {
+                                val min = minOf(sel.start, sel.end)
+                                val max = maxOf(sel.start, sel.end)
+                                clipboardManager.setText(AnnotatedString(editorValue.text.substring(min, max)))
+                            }
+                        },
+                        onPaste = {
+                            val clip = clipboardManager.getText()?.text ?: return@TextEditorActionBar
+                            val min = minOf(sel.start, sel.end)
+                            val max = maxOf(sel.start, sel.end)
+                            val newText = editorValue.text.replaceRange(min, max, clip)
+                            applyTextChange(TextFieldValue(newText, TextRange(min + clip.length)), forceSnapshot = true)
+                        },
+                        onSelectAll = {
+                            editorValue = editorValue.copy(selection = TextRange(0, editorValue.text.length))
+                        },
+                        onSave = { performSave() },
+                        onSaveAs = { showSaveAsDialog = true },
+                        onExitEdit = { requestLeave(PendingLeaveAction.EXIT_EDIT_MODE) },
+                    )
                 }
 
                 if (showSearchBar) {
@@ -320,41 +588,40 @@ fun TextViewerScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (matchLineIndices.isEmpty()) "0/0" else "${currentMatchCursor + 1}/${matchLineIndices.size}",
-                                fontFamily = RobotoFontFamily,
-                                fontSize = 12.sp,
-                                color = appColors.textSecondary,
-                            )
-                            IconButton(
-                                onClick = {
-                                    if (matchLineIndices.isNotEmpty()) {
-                                        currentMatchCursor = (currentMatchCursor - 1 + matchLineIndices.size) % matchLineIndices.size
-                                        scope.launch { listState.animateScrollToItem(matchLineIndices[currentMatchCursor]) }
-                                    }
-                                },
-                                enabled = matchLineIndices.isNotEmpty(),
-                                modifier = Modifier.size(36.dp),
-                            ) {
-                                Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "النتيجة السابقة")
+                            if (!isEditMode) {
+                                Text(
+                                    text = if (matchLineIndices.isEmpty()) "0/0" else "${currentMatchCursor + 1}/${matchLineIndices.size}",
+                                    fontFamily = RobotoFontFamily,
+                                    fontSize = 12.sp,
+                                    color = appColors.textSecondary,
+                                )
+                                IconButton(
+                                    onClick = {
+                                        if (matchLineIndices.isNotEmpty()) {
+                                            currentMatchCursor = (currentMatchCursor - 1 + matchLineIndices.size) % matchLineIndices.size
+                                            scope.launch { listState.animateScrollToItem(matchLineIndices[currentMatchCursor]) }
+                                        }
+                                    },
+                                    enabled = matchLineIndices.isNotEmpty(),
+                                    modifier = Modifier.size(36.dp),
+                                ) {
+                                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "النتيجة السابقة")
+                                }
+                                IconButton(
+                                    onClick = {
+                                        if (matchLineIndices.isNotEmpty()) {
+                                            currentMatchCursor = (currentMatchCursor + 1) % matchLineIndices.size
+                                            scope.launch { listState.animateScrollToItem(matchLineIndices[currentMatchCursor]) }
+                                        }
+                                    },
+                                    enabled = matchLineIndices.isNotEmpty(),
+                                    modifier = Modifier.size(36.dp),
+                                ) {
+                                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "النتيجة التالية")
+                                }
                             }
                             IconButton(
-                                onClick = {
-                                    if (matchLineIndices.isNotEmpty()) {
-                                        currentMatchCursor = (currentMatchCursor + 1) % matchLineIndices.size
-                                        scope.launch { listState.animateScrollToItem(matchLineIndices[currentMatchCursor]) }
-                                    }
-                                },
-                                enabled = matchLineIndices.isNotEmpty(),
-                                modifier = Modifier.size(36.dp),
-                            ) {
-                                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "النتيجة التالية")
-                            }
-                            IconButton(
-                                onClick = {
-                                    showSearchBar = false
-                                    searchQuery = ""
-                                },
+                                onClick = { showSearchBar = false; searchQuery = "" },
                                 modifier = Modifier.size(36.dp),
                             ) {
                                 Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cd_close_selection))
@@ -362,6 +629,33 @@ fun TextViewerScreen(
                         }
                     }
                     HorizontalDivider(thickness = 0.5.dp, color = appColors.divider)
+
+                    if (isEditMode) {
+                        val hasMatch = searchQuery.isNotEmpty() && editorValue.text.contains(searchQuery, ignoreCase = false)
+                        TextReplaceRow(
+                            replaceQuery = replaceQuery,
+                            onReplaceQueryChange = { replaceQuery = it },
+                            hasMatch = hasMatch,
+                            onReplaceOne = {
+                                val startFrom = minOf(editorValue.selection.start, editorValue.selection.end).coerceIn(0, editorValue.text.length)
+                                val idx = editorValue.text.indexOf(searchQuery, startIndex = startFrom)
+                                    .takeIf { it >= 0 } ?: editorValue.text.indexOf(searchQuery)
+                                if (idx >= 0) {
+                                    val newText = editorValue.text.replaceRange(idx, idx + searchQuery.length, replaceQuery)
+                                    applyTextChange(
+                                        TextFieldValue(newText, TextRange(idx, idx + replaceQuery.length)),
+                                        forceSnapshot = true,
+                                    )
+                                }
+                            },
+                            onReplaceAll = {
+                                if (searchQuery.isNotEmpty() && editorValue.text.contains(searchQuery)) {
+                                    val newText = editorValue.text.replace(searchQuery, replaceQuery)
+                                    applyTextChange(TextFieldValue(newText, TextRange(0)), forceSnapshot = true)
+                                }
+                            },
+                        )
+                    }
                 }
             }
         },
@@ -431,35 +725,63 @@ fun TextViewerScreen(
                         CircularProgressIndicator(color = appColors.activeAccent)
                     }
                 }
-
                 doc?.errorMessage != null -> {
                     Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = doc.errorMessage,
-                            fontFamily = NotoSansArabicFontFamily,
-                            color = appColors.textSecondary,
+                        Text(doc.errorMessage, fontFamily = NotoSansArabicFontFamily, color = appColors.textSecondary)
+                    }
+                }
+                isEditMode -> {
+                    val editScroll = rememberScrollState()
+                    val hScroll = rememberScrollState()
+                    val baseModifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(editScroll)
+                        .let { if (wordWrap) it else it.horizontalScroll(hScroll) }
+                        .padding(12.dp)
+                    Box(modifier = baseModifier) {
+                        if (editorValue.text.isEmpty()) {
+                            Text(
+                                text = "ابدأ الكتابة هنا…",
+                                fontFamily = NotoSansArabicFontFamily,
+                                fontSize = fontSizeSp.sp,
+                                color = appColors.textSecondary,
+                            )
+                        }
+                        BasicTextField(
+                            value = editorValue,
+                            onValueChange = { applyTextChange(it) },
+                            textStyle = TextStyle(
+                                color = appColors.textPrimary,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = fontSizeSp.sp,
+                                lineHeight = (fontSizeSp * 1.48f).sp,
+                                textDirection = TextDirection.Content,
+                            ),
+                            cursorBrush = SolidColor(appColors.activeAccent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("text_editor_field"),
                         )
                     }
                 }
-
+                showCsvTable && isCsvOrTsv -> {
+                    val csvData = remember(originalNormalizedText, file.name) {
+                        val delim = CsvTableParser.detectDelimiter(originalNormalizedText, file.name)
+                        CsvTableParser.parse(originalNormalizedText, delim)
+                    }
+                    CsvReadOnlyTableView(table = csvData, fontSizeSp = fontSizeSp)
+                }
                 lines.isEmpty() -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "(ملف فارغ)",
-                            fontFamily = NotoSansArabicFontFamily,
-                            color = appColors.textSecondary,
-                        )
+                        Text("(ملف فارغ)", fontFamily = NotoSansArabicFontFamily, color = appColors.textSecondary)
                     }
                 }
-
                 else -> {
                     val horizontalScrollState = rememberScrollState()
                     val codeModifier = if (wordWrap) {
                         Modifier.fillMaxSize()
                     } else {
-                        Modifier
-                            .fillMaxSize()
-                            .horizontalScroll(horizontalScrollState)
+                        Modifier.fillMaxSize().horizontalScroll(horizontalScrollState)
                     }
                     val lineNumberChars = remember(lines.size) { lines.size.toString().length.coerceAtLeast(3) }
 
@@ -488,9 +810,7 @@ fun TextViewerScreen(
                                             fontSize = (fontSizeSp - 1.5f).coerceAtLeast(9f).sp,
                                             lineHeight = (fontSizeSp * 1.48f).sp,
                                             color = appColors.textSecondary.copy(alpha = 0.6f),
-                                            modifier = Modifier
-                                                .widthIn(min = 32.dp)
-                                                .padding(end = 10.dp),
+                                            modifier = Modifier.widthIn(min = 32.dp).padding(end = 10.dp),
                                         )
                                     }
                                     Text(
@@ -500,6 +820,7 @@ fun TextViewerScreen(
                                         lineHeight = (fontSizeSp * 1.48f).sp,
                                         color = appColors.textPrimary,
                                         softWrap = wordWrap,
+                                        style = TextStyle(textDirection = TextDirection.Content),
                                         modifier = if (wordWrap) Modifier.weight(1f) else Modifier,
                                     )
                                 }
@@ -510,4 +831,89 @@ fun TextViewerScreen(
             }
         }
     }
+
+    pendingLeaveAction?.let { action ->
+        UnsavedChangesDialog(
+            onSave = {
+                pendingLeaveAction = null
+                performSave {
+                    when (action) {
+                        PendingLeaveAction.CLOSE_SCREEN -> onBack()
+                        PendingLeaveAction.EXIT_EDIT_MODE -> isEditMode = false
+                    }
+                }
+            },
+            onDiscard = {
+                pendingLeaveAction = null
+                editorValue = TextFieldValue(originalNormalizedText)
+                history.clear()
+                when (action) {
+                    PendingLeaveAction.CLOSE_SCREEN -> onBack()
+                    PendingLeaveAction.EXIT_EDIT_MODE -> isEditMode = false
+                }
+            },
+            onContinue = { pendingLeaveAction = null },
+        )
+    }
+
+    if (showSaveAsDialog) {
+        val suggested = "${file.nameWithoutExtension}_copy.${file.extension.ifEmpty { "txt" }}"
+        DocumentSaveAsDialog(
+            directory = file.parentFile ?: context.filesDir,
+            suggestedFileName = suggested,
+            onDismiss = { showSaveAsDialog = false },
+            onConfirmSaveAs = { dest -> performSaveAs(dest, overwrite = false) },
+        )
+    }
+
+    overwriteCandidate?.let { dest ->
+        DocumentOverwriteConfirmDialog(
+            destinationName = dest.name,
+            onConfirmOverwrite = { performSaveAs(dest, overwrite = true) },
+            onDismiss = { overwriteCandidate = null },
+        )
+    }
+
+    externalConflictState?.let { conflict ->
+        DocumentExternalConflictDialog(
+            deletedExternally = conflict.deletedExternally,
+            onSaveAs = { externalConflictState = null; showSaveAsDialog = true },
+            onReloadOriginal = {
+                externalConflictState = null
+                isEditMode = false
+                reloadNonce++
+            },
+            onExplicitReplace = {
+                externalConflictState = null
+                performSave(allowConflictOverride = true)
+            },
+            onCancel = { externalConflictState = null },
+        )
+    }
+
+    unmappablePrompt?.let { err ->
+        TextEncodingFallbackDialog(
+            reason = err.reason,
+            onConvertToUtf8AndSave = {
+                unmappablePrompt = null
+                performSave(forceUtf8 = true)
+            },
+            onSaveAsUtf8 = {
+                unmappablePrompt = null
+                showSaveAsDialog = true
+                encodingChoice = TextEncodingChoice.UTF_8
+            },
+            onCancel = { unmappablePrompt = null },
+        )
+    }
+}
+
+private fun estimateLineOffset(text: String, lineIndex: Int): Int {
+    if (lineIndex <= 0 || text.isEmpty()) return 0
+    var currentLine = 0
+    for (i in text.indices) {
+        if (currentLine >= lineIndex) return i
+        if (text[i] == '\n') currentLine++
+    }
+    return 0
 }

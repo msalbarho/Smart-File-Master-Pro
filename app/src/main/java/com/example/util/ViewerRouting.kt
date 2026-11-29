@@ -5,6 +5,8 @@ import com.example.model.FileCategory
 import com.example.model.FileItem
 import java.io.File
 
+import java.util.Locale
+
 enum class FileOpenTarget {
     DIRECTORY,
     ARCHIVE,
@@ -13,6 +15,8 @@ enum class FileOpenTarget {
     AUDIO,
     PDF,
     TEXT,
+    DOCX,
+    XLSX,
     EXTERNAL,
 }
 
@@ -21,6 +25,14 @@ object ViewerRouting {
     fun resolveFileOpenTarget(item: FileItem): FileOpenTarget {
         if (item.isDirectory || item.category == FileCategory.FOLDER) {
             return FileOpenTarget.DIRECTORY
+        }
+        val ext = item.extension
+            .ifBlank { item.name.substringAfterLast('.', "") }
+            .lowercase(Locale.ROOT)
+        when (ext) {
+            "docx" -> return FileOpenTarget.DOCX
+            "xlsx", "xlsm" -> return FileOpenTarget.XLSX
+            "csv", "tsv" -> return FileOpenTarget.TEXT
         }
         return when (item.category) {
             FileCategory.ZIP -> if (com.example.data.ArchiveManager.isArchiveFileName(item.name)) {

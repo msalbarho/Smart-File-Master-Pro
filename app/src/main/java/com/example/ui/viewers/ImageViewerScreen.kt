@@ -194,13 +194,21 @@ fun ImageViewerScreen(
                 }
             }
 
-            if (animatedDrawable != null) {
-                DisposableEffect(animatedDrawable) {
-                    val anim = animatedDrawable as? AnimatedImageDrawable
-                    anim?.start()
+            val anim = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                animatedDrawable as? AnimatedImageDrawable
+            } else {
+                null
+            }
+            if (anim != null) {
+                DisposableEffect(anim) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        anim.start()
+                    }
                     isLoadingPage = false
                     onDispose {
-                        runCatching { anim?.stop() }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            runCatching { anim.stop() }
+                        }
                     }
                 }
             }

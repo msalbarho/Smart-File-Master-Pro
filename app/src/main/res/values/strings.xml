@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">مدير الملفات</string>
+    <string name="app_name" translatable="false">مدير الملفات</string>
     <string name="nav_my_files">ملفاتي</string>
     <string name="nav_tree">الشجرة</string>
     <string name="nav_apps">التطبيقات</string>
@@ -243,4 +243,47 @@
     <string name="trash_unsupported_message">تعذر نقل %1$d عنصر إلى سلة المحذوفات لأن وحدة التخزين غير مدعومة أو للقراءة فقط. هل تريد الحذف النهائي بدلاً من ذلك؟</string>
     <string name="device_storage_available_of_total">المتاح: %1$s من %2$s</string>
     <string name="device_app_private_shared_volume">مجلد التطبيق الخاص (ضمن التخزين الداخلي)</string>
+
+    <!-- Phase 12: Native Offline Document Editors -->
+    <string name="cd_toggle_edit_mode">تبديل وضع التحرير</string>
+    <string name="doc_mode_read_only">للقراءة فقط</string>
+    <string name="doc_mode_editing">وضع التحرير</string>
+    <string name="doc_unsaved_badge">غير محفوظ</string>
+    <string name="doc_action_save_as">حفظ باسم…</string>
+    <string name="doc_action_undo">تراجع</string>
+    <string name="doc_action_redo">إعادة</string>
+    <string name="doc_action_cut">قص</string>
+    <string name="doc_action_copy">نسخ</string>
+    <string name="doc_action_paste">لصق</string>
+    <string name="doc_action_select_all">تحديد الكل</string>
+    <string name="doc_action_exit_edit">إنهاء التحرير</string>
+    <string name="doc_action_replace">استبدال</string>
+    <string name="doc_action_replace_all">استبدال الكل</string>
+    <string name="doc_unsaved_title">تغييرات غير محفوظة</string>
+    <string name="doc_unsaved_message">لديك تعديلات لم يتم حفظها بعد. ماذا تريد أن تفعل؟</string>
+    <string name="doc_unsaved_save">حفظ</string>
+    <string name="doc_unsaved_discard">تجاهل</string>
+    <string name="doc_unsaved_continue">متابعة التحرير</string>
+    <string name="doc_conflict_title">تم تعديل الملف خارجياً</string>
+    <string name="doc_conflict_message">تغير هذا الملف على وحدة التخزين منذ فتحه. اختر إجراءً آمناً لتجنب فقدان البيانات.</string>
+    <string name="doc_conflict_deleted_message">لم يعد الملف الأصلي موجوداً في مساره منذ فتحه. يمكنك حفظ نسخة جديدة أو الإلغاء.</string>
+    <string name="doc_conflict_reload">إعادة تحميل الأصل</string>
+    <string name="doc_conflict_replace_anyway">استبدال صريح</string>
+    <string name="doc_encoding_unmappable_title">أحرف غير مدعومة في الترميز الحالي</string>
+    <string name="doc_encoding_convert_utf8">التحويل إلى UTF-8 والحفظ</string>
+    <string name="doc_encoding_save_as_utf8">حفظ باسم (UTF-8)</string>
+    <string name="doc_saved_toast">تم حفظ المستند بنجاح</string>
+    <string name="doc_save_as_title">حفظ نسخة جديدة</string>
+    <string name="doc_save_as_filename">اسم الملف الجديد</string>
+    <string name="doc_save_as_overwrite_title">الملف موجود بالفعل</string>
+    <string name="doc_save_as_overwrite_msg">يوجد ملف بنفس الاسم في هذا المجلد. هل تريد استبداله؟</string>
+    <string name="doc_new_document_action">مستند جديد</string>
+    <string name="doc_new_document_title">إنشاء مستند جديد</string>
+    <string name="doc_type_txt">ملف نصي (TXT)</string>
+    <string name="doc_type_docx">مستند Word (DOCX)</string>
+    <string name="doc_type_csv">جدول بيانات (CSV)</string>
+    <string name="doc_type_xlsx">جدول Excel (XLSX)</string>
+    <string name="doc_save_editable_copy">حفظ نسخة قابلة للتحرير</string>
+    <string name="doc_csv_table_view">عرض الجدول</string>
+    <string name="doc_csv_text_view">عرض النص</string>
 </resources>

@@ -33,6 +33,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -40,6 +41,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.nio.file.Files
 import java.util.zip.ZipFile
 import kotlin.io.path.createTempDirectory
 
@@ -53,11 +55,26 @@ class AppManagerAndFileTypesPhase0304Test {
     private val appContext: Application = ApplicationProvider.getApplicationContext()
     private val tempWorkspace: File = createTempDirectory("phase0304_test").toFile()
 
+    @org.junit.Before
+    fun clearFileProviderCacheBefore() {
+        clearFileProviderCache()
+    }
+
     @After
     fun tearDown() {
+        clearFileProviderCache()
         videoFrameExtractorOverrideForTest = null
         VideoThumbnailCache.clearForTest()
         tempWorkspace.deleteRecursively()
+    }
+
+    private fun clearFileProviderCache() {
+        runCatching {
+            val field = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache")
+            field.isAccessible = true
+            val cache = field.get(null) as? MutableMap<*, *>
+            cache?.clear()
+        }
     }
 
     // ---------------------------------------------------------
@@ -265,6 +282,46 @@ class AppManagerAndFileTypesPhase0304Test {
             assertEquals("application/zip", FileFormatters.getMimeType(apks))
         } finally {
             providerDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `fileprovider share uri rejects symlinks directories trash internal private paths and unconfigured roots`() {
+        val providerDir = File(appContext.filesDir, "share_sec_test").apply { mkdirs() }
+        val journalDir = File(appContext.filesDir, "sfm_journal").apply { mkdirs() }
+        val datastoreDir = File(appContext.filesDir, "datastore").apply { mkdirs() }
+        val trashDir = File(appContext.filesDir, ".sfm_trash").apply { mkdirs() }
+        try {
+            val normalFile = File(providerDir, "report.txt").apply { writeText("ok") }
+            val journalFile = File(journalDir, "op.journal").apply { writeText("secret_journal") }
+            val datastoreFile = File(datastoreDir, "prefs.preferences_pb").apply { writeText("secret_prefs") }
+            val trashFile = File(trashDir, "trashed.txt").apply { writeText("trashed") }
+            val symlinkFile = File(providerDir, "sym_report.txt")
+            val symlinkDir = File(providerDir, "sym_dir")
+            val unconfiguredFile = File(tempWorkspace, "outside_root.txt").apply { writeText("outside") }
+
+            Files.createSymbolicLink(symlinkFile.toPath(), normalFile.toPath())
+            Files.createSymbolicLink(symlinkDir.toPath(), providerDir.toPath())
+            val viaSymlinkDir = File(symlinkDir, "report.txt")
+
+            val uriOrNull = FileFormatters.getShareUri(appContext, normalFile)
+            assertNotNull(
+                "Expected non-null share URI for ${normalFile.absolutePath} (canon=${normalFile.canonicalPath}, filesDir=${appContext.filesDir.absolutePath}, dataDir=${appContext.dataDir?.absolutePath}, direct=${runCatching { androidx.core.content.FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", normalFile.canonicalFile) }.exceptionOrNull()})",
+                uriOrNull,
+            )
+            assertNull(FileFormatters.getShareUri(appContext, providerDir))
+            assertNull(FileFormatters.getShareUri(appContext, symlinkFile))
+            assertNull(FileFormatters.getShareUri(appContext, viaSymlinkDir))
+            assertNull(FileFormatters.getShareUri(appContext, journalFile))
+            assertNull(FileFormatters.getShareUri(appContext, datastoreFile))
+            assertNull(FileFormatters.getShareUri(appContext, trashFile))
+            assertNull(FileFormatters.getShareUri(appContext, unconfiguredFile))
+            assertNull(FileFormatters.getShareUri(appContext, File(providerDir, "missing.txt")))
+        } finally {
+            providerDir.deleteRecursively()
+            journalDir.deleteRecursively()
+            datastoreDir.deleteRecursively()
+            trashDir.deleteRecursively()
         }
     }
 

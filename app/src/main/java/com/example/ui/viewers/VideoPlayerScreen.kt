@@ -356,8 +356,8 @@ fun VideoPlayerScreen(
                     TextureView(ctx).apply {
                         surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                             override fun onSurfaceTextureAvailable(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
-                                val surface = Surface(surfaceTexture)
-                                activeSurface = surface
+                                activeSurface?.let { runCatching { it.release() } }
+                                activeSurface = Surface(surfaceTexture)
                             }
 
                             override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {}
