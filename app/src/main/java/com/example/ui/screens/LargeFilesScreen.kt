@@ -49,6 +49,7 @@ import com.example.R
 import com.example.model.FileItem
 import com.example.model.LargeFileSortField
 import com.example.model.StorageBucket
+import com.example.ui.components.FileTypeIcon
 import com.example.ui.theme.LocalAppColors
 import com.example.ui.theme.LocalSkySurfaceStyle
 import com.example.ui.theme.NotoSansArabicFontFamily
@@ -233,11 +234,17 @@ fun LargeFilesScreen(
                                 checked = checked,
                                 onCheckedChange = { viewModel.toggleLargeFileSelection(entry.path) },
                             )
-                            Icon(
-                                bucketIcon(entry.bucket),
-                                contentDescription = null,
-                                tint = bucketColor(entry.bucket),
-                                modifier = Modifier.size(22.dp),
+                            FileTypeIcon(
+                                item = FileItem(
+                                    path = entry.path,
+                                    name = entry.name,
+                                    isDirectory = false,
+                                    sizeBytes = entry.sizeBytes,
+                                    lastModifiedMillis = entry.lastModifiedMillis,
+                                    extension = entry.extension,
+                                    category = entry.category,
+                                ),
+                                size = 30.dp,
                             )
                             Spacer(Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f)) {

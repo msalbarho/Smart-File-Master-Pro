@@ -334,11 +334,12 @@ fun AppManagerScreen(
                     .testTag("export_dir_strip"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.FolderOpen,
-                    contentDescription = null,
-                    tint = appColors.folderGoldDark,
-                    modifier = Modifier.size(16.dp),
+                com.example.ui.components.GoldenFolderIcon(
+                    folderName = exportFolderName,
+                    goldColor = appColors.folderGold,
+                    goldDarkColor = appColors.folderGoldDark,
+                    isOpen = true,
+                    modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
@@ -867,7 +868,12 @@ internal fun ExportDirectoryPickerDialog(
                                 .padding(horizontal = 10.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Rounded.Folder, contentDescription = null, tint = appColors.folderGoldDark, modifier = Modifier.size(20.dp))
+                            com.example.ui.components.GoldenFolderIcon(
+                                folderName = folder.name,
+                                goldColor = appColors.folderGold,
+                                goldDarkColor = appColors.folderGoldDark,
+                                modifier = Modifier.size(24.dp),
+                            )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = folder.name,

@@ -36,13 +36,10 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
-import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.SdStorage
-import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.CircularProgressIndicator
@@ -1202,11 +1199,13 @@ private fun PaneFileList(
                         .padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.FolderOpen,
-                        contentDescription = null,
-                        tint = appColors.textSecondary,
-                        modifier = Modifier.size(40.dp),
+                    com.example.ui.components.GoldenFolderIcon(
+                        folderName = pane.currentPath.substringAfterLast('/', ""),
+                        goldColor = appColors.folderGold,
+                        goldDarkColor = appColors.folderGoldDark,
+                        isOpen = true,
+                        isEmpty = true,
+                        modifier = Modifier.size(44.dp),
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
@@ -1225,11 +1224,13 @@ private fun PaneFileList(
                         .padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.FolderOpen,
-                        contentDescription = null,
-                        tint = appColors.folderGold,
-                        modifier = Modifier.size(44.dp),
+                    com.example.ui.components.GoldenFolderIcon(
+                        folderName = pane.currentPath.substringAfterLast('/', ""),
+                        goldColor = appColors.folderGold,
+                        goldDarkColor = appColors.folderGoldDark,
+                        isOpen = true,
+                        isEmpty = true,
+                        modifier = Modifier.size(48.dp),
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(

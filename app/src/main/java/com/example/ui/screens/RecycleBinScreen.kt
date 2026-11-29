@@ -54,6 +54,9 @@ import com.example.R
 import com.example.model.RestoreConflictChoice
 import com.example.model.RestoreDestinationMode
 import com.example.model.TrashSortField
+import com.example.ui.components.FileExtensionIcon
+import com.example.ui.components.SpecialSectionIcon
+import com.example.ui.components.SpecialSectionKind
 import com.example.ui.theme.LocalAppColors
 import com.example.ui.theme.LocalSkySurfaceStyle
 import com.example.ui.theme.NotoSansArabicFontFamily
@@ -257,7 +260,7 @@ fun RecycleBinScreen(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(48.dp))
+                SpecialSectionIcon(kind = SpecialSectionKind.RECYCLE_BIN, size = 56.dp)
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = stringResource(R.string.recycle_bin_empty_message),
@@ -288,11 +291,10 @@ fun RecycleBinScreen(
                                 checked = checked,
                                 onCheckedChange = { viewModel.toggleTrashSelection(entry.id) },
                             )
-                            Icon(
-                                if (entry.isDirectory) Icons.Rounded.Folder else Icons.Rounded.InsertDriveFile,
-                                contentDescription = null,
-                                tint = if (entry.isDirectory) colors.folderGold else colors.activeAccent,
-                                modifier = Modifier.size(22.dp),
+                            FileExtensionIcon(
+                                fileName = entry.originalName,
+                                isDirectory = entry.isDirectory,
+                                size = 30.dp,
                             )
                             Spacer(Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f)) {

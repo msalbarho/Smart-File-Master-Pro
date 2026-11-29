@@ -6,14 +6,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -182,9 +183,12 @@ fun ArchiveBrowserDialog(
                                     selected = if (checked) selected + row.path else selected - row.path
                                 },
                             )
-                            if (row.entry.isDirectory) {
-                                Icon(Icons.Rounded.Folder, null, Modifier.padding(end = 8.dp), tint = colors.activeAccent)
-                            }
+                            FileExtensionIcon(
+                                fileName = row.name,
+                                isDirectory = row.entry.isDirectory,
+                                size = 30.dp,
+                            )
+                            Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                                 Text(row.name, fontFamily = RobotoFontFamily, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 if (!row.entry.isDirectory) {

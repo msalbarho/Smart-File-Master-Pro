@@ -40,6 +40,7 @@ import com.example.data.FileRepository
 import com.example.model.FileItem
 import com.example.model.StorageRoot
 import com.example.ui.components.FileTypeIcon
+import com.example.ui.components.StorageRootBadgeIcon
 import com.example.ui.theme.LocalAppColors
 import com.example.ui.theme.NotoSansArabicFontFamily
 import com.example.ui.theme.RobotoFontFamily
@@ -114,12 +115,7 @@ fun FavoritesScreen(
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = if (root.isRemovable) Icons.Rounded.SdStorage else Icons.Rounded.Smartphone,
-                        contentDescription = null,
-                        tint = appColors.activeAccent,
-                        modifier = Modifier.size(28.dp),
-                    )
+                    StorageRootBadgeIcon(root = root, size = 30.dp)
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -191,7 +187,7 @@ fun FavoritesScreen(
                             .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        FileTypeIcon(item = item, size = 34.dp)
+                        FileTypeIcon(item = item, size = 34.dp, isFavoriteFolder = item.isDirectory)
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(

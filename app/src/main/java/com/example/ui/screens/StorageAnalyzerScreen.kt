@@ -68,6 +68,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.model.CategoryBreakdownItem
 import com.example.model.FileItem
+import com.example.ui.components.FileTypeIcon
+import com.example.ui.components.GoldenFolderIcon
+import com.example.ui.components.SpecialSectionIcon
+import com.example.ui.components.SpecialSectionKind
 import com.example.model.StorageAnalysisResult
 import com.example.model.StorageBucket
 import com.example.ui.theme.LocalAppColors
@@ -354,7 +358,7 @@ private fun StorageOverviewContent(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                Icon(Icons.Rounded.Android, contentDescription = null, tint = Color(0xFF26A69A))
+                                SpecialSectionIcon(SpecialSectionKind.INSTALLED_APPS, size = 28.dp)
                                 Spacer(Modifier.width(10.dp))
                                 Column {
                                     Text(
@@ -410,11 +414,11 @@ private fun StorageOverviewContent(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                Icons.Rounded.Folder,
-                                contentDescription = null,
-                                tint = colors.folderGold,
-                                modifier = Modifier.size(22.dp),
+                            GoldenFolderIcon(
+                                folderName = dir.name,
+                                goldColor = colors.folderGold,
+                                goldDarkColor = colors.folderGoldDark,
+                                modifier = Modifier.size(26.dp),
                             )
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -480,11 +484,17 @@ private fun StorageOverviewContent(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                bucketIcon(file.bucket),
-                                contentDescription = null,
-                                tint = bucketColor(file.bucket),
-                                modifier = Modifier.size(22.dp),
+                            FileTypeIcon(
+                                item = FileItem(
+                                    path = file.path,
+                                    name = file.name,
+                                    isDirectory = false,
+                                    sizeBytes = file.sizeBytes,
+                                    lastModifiedMillis = file.lastModifiedMillis,
+                                    extension = file.extension,
+                                    category = file.category,
+                                ),
+                                size = 28.dp,
                             )
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {

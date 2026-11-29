@@ -1068,19 +1068,6 @@ fun NewDocumentDialog(
     onConfirm: (NewDocumentKind, String) -> Unit,
 ) {
     val appColors = LocalAppColors.current
-    var selectedKind by remember { mutableStateOf(initialKind) }
-    var fileName by remember { mutableStateOf("${initialKind.defaultBaseName}.${initialKind.extension}") }
-    val errorText = remember(selectedKind, fileName) {
-        if (fileName.isBlank()) null else validator(selectedKind, fileName)
-    }
-
-    val typeLabels = listOf(
-        NewDocumentKind.TXT to stringResource(R.string.doc_type_txt),
-        NewDocumentKind.DOCX to stringResource(R.string.doc_type_docx),
-        NewDocumentKind.CSV to stringResource(R.string.doc_type_csv),
-        NewDocumentKind.XLSX to stringResource(R.string.doc_type_xlsx),
-    )
-
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = appColors.listSurface,
@@ -1094,70 +1081,116 @@ fun NewDocumentDialog(
             )
         },
         text = {
-            Column(
+            NewDocumentDialogContent(
+                initialKind = initialKind,
+                validator = validator,
+                onDismiss = onDismiss,
+                onConfirm = onConfirm,
+                showInlineButtons = false,
+            )
+        },
+        confirmButton = {},
+        dismissButton = {},
+    )
+}
+
+@Composable
+internal fun NewDocumentDialogContent(
+    initialKind: NewDocumentKind = NewDocumentKind.TXT,
+    validator: (NewDocumentKind, String) -> String?,
+    onDismiss: () -> Unit,
+    onConfirm: (NewDocumentKind, String) -> Unit,
+    showInlineButtons: Boolean = true,
+) {
+    val appColors = LocalAppColors.current
+    var selectedKind by remember { mutableStateOf(initialKind) }
+    var fileName by remember { mutableStateOf("${initialKind.defaultBaseName}.${initialKind.extension}") }
+    val errorText = remember(selectedKind, fileName) {
+        if (fileName.isBlank()) null else validator(selectedKind, fileName)
+    }
+
+    val typeLabels = listOf(
+        NewDocumentKind.TXT to stringResource(R.string.doc_type_txt),
+        NewDocumentKind.DOCX to stringResource(R.string.doc_type_docx),
+        NewDocumentKind.CSV to stringResource(R.string.doc_type_csv),
+        NewDocumentKind.XLSX to stringResource(R.string.doc_type_xlsx),
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (showInlineButtons) Modifier else Modifier.heightIn(max = 360.dp))
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        typeLabels.forEach { (kind, label) ->
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 340.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                typeLabels.forEach { (kind, label) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable {
-                                val prevExt = ".${selectedKind.extension}"
-                                val curTrimmed = fileName.trim()
-                                val base = if (curTrimmed.lowercase().endsWith(prevExt)) {
-                                    curTrimmed.dropLast(prevExt.length)
-                                } else {
-                                    curTrimmed.substringBeforeLast('.', curTrimmed)
-                                }.ifBlank { kind.defaultBaseName }
-                                val oldDefaults = NewDocumentKind.entries.map { it.defaultBaseName }.toSet()
-                                val nextBase = if (base in oldDefaults) kind.defaultBaseName else base
-                                selectedKind = kind
-                                fileName = "$nextBase.${kind.extension}"
-                            }
-                            .padding(vertical = 3.dp, horizontal = 4.dp)
-                            .testTag("new_doc_type_${kind.extension}"),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = selectedKind == kind,
-                            onClick = null,
-                            colors = RadioButtonDefaults.colors(selectedColor = appColors.activeAccent),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = label,
-                            fontFamily = NotoSansArabicFontFamily,
-                            fontSize = 14.sp,
-                            color = appColors.textPrimary,
-                        )
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        val prevExt = ".${selectedKind.extension}"
+                        val curTrimmed = fileName.trim()
+                        val base = if (curTrimmed.lowercase().endsWith(prevExt)) {
+                            curTrimmed.dropLast(prevExt.length)
+                        } else {
+                            curTrimmed.substringBeforeLast('.', curTrimmed)
+                        }.ifBlank { kind.defaultBaseName }
+                        val oldDefaults = NewDocumentKind.entries.map { it.defaultBaseName }.toSet()
+                        val nextBase = if (base in oldDefaults) kind.defaultBaseName else base
+                        selectedKind = kind
+                        fileName = "$nextBase.${kind.extension}"
                     }
-                }
-                OutlinedTextField(
-                    value = fileName,
-                    onValueChange = { fileName = it },
-                    label = { Text(stringResource(R.string.doc_save_as_filename), fontFamily = NotoSansArabicFontFamily) },
-                    isError = errorText != null,
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("new_document_name_field"),
+                    .padding(vertical = 3.dp, horizontal = 4.dp)
+                    .testTag("new_doc_type_${kind.extension}"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(
+                    selected = selectedKind == kind,
+                    onClick = null,
+                    colors = RadioButtonDefaults.colors(selectedColor = appColors.activeAccent),
                 )
-                if (errorText != null) {
-                    Text(
-                        text = errorText,
-                        fontFamily = NotoSansArabicFontFamily,
-                        fontSize = 12.sp,
-                        color = DangerRed,
-                    )
-                }
+                Spacer(modifier = Modifier.width(4.dp))
+                FileExtensionIcon(
+                    fileName = "new.${kind.extension}",
+                    size = 22.dp,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = label,
+                    fontFamily = NotoSansArabicFontFamily,
+                    fontSize = 14.sp,
+                    color = appColors.textPrimary,
+                )
             }
-        },
-        confirmButton = {
+        }
+        OutlinedTextField(
+            value = fileName,
+            onValueChange = { fileName = it },
+            label = { Text(stringResource(R.string.doc_save_as_filename), fontFamily = NotoSansArabicFontFamily) },
+            isError = errorText != null,
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("new_document_name_field"),
+        )
+        if (errorText != null) {
+            Text(
+                text = errorText,
+                fontFamily = NotoSansArabicFontFamily,
+                fontSize = 12.sp,
+                color = DangerRed,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel), fontFamily = NotoSansArabicFontFamily)
+            }
+            Spacer(modifier = Modifier.width(8.dp))
             Button(
                 onClick = {
                     val trimmed = fileName.trim()
@@ -1172,12 +1205,7 @@ fun NewDocumentDialog(
             ) {
                 Text(stringResource(R.string.action_confirm), fontFamily = NotoSansArabicFontFamily, color = Color.White)
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel), fontFamily = NotoSansArabicFontFamily)
-            }
-        },
-    )
+        }
+    }
 }
 

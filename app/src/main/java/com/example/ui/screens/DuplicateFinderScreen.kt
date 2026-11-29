@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.model.FileCategory
 import com.example.model.FileItem
+import com.example.ui.components.FileTypeIcon
 import com.example.ui.theme.LocalAppColors
 import com.example.ui.theme.LocalSkySurfaceStyle
 import com.example.ui.theme.NotoSansArabicFontFamily
@@ -303,6 +304,20 @@ fun DuplicateFinderScreen(
                                             checked = checked,
                                             onCheckedChange = { viewModel.toggleDuplicateSelection(entry.path) },
                                         )
+                                        val entryExt = FileCategory.extractCompoundExtension(entry.name)
+                                        FileTypeIcon(
+                                            item = FileItem(
+                                                path = entry.path,
+                                                name = entry.name,
+                                                isDirectory = false,
+                                                sizeBytes = entry.sizeBytes,
+                                                lastModifiedMillis = entry.lastModifiedMillis,
+                                                extension = entryExt,
+                                                category = FileCategory.fromExtension(entryExt, false),
+                                            ),
+                                            size = 30.dp,
+                                        )
+                                        Spacer(Modifier.width(8.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = entry.name,

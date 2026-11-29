@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -34,6 +35,7 @@ import com.example.docs.XlsxDocumentEngine
 import com.example.model.FileCategory
 import com.example.model.FileItem
 import com.example.ui.components.NewDocumentDialog
+import com.example.ui.components.NewDocumentDialogContent
 import com.example.ui.theme.SmartFileMasterTheme
 import com.example.ui.viewers.DocxEditorScreen
 import com.example.ui.viewers.TextEncodingChoice
@@ -706,41 +708,27 @@ class DocumentEditorsPhase12Test {
         var dismissed = false
 
         composeRule.setContent {
-            val trigger = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
             SmartFileMasterTheme {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    androidx.compose.material3.Button(
-                        onClick = { trigger.value = true },
-                        modifier = Modifier.testTag("open_new_doc_dialog_test_btn"),
-                    ) {
-                        androidx.compose.material3.Text("Open")
-                    }
-                    if (trigger.value) {
-                        NewDocumentDialog(
-                            validator = { _, name -> if (name.isBlank()) "invalid" else null },
-                            onDismiss = {
-                                trigger.value = false
-                                dismissed = true
-                            },
-                            onConfirm = { k, n ->
-                                chosenKind = k
-                                chosenName = n
-                            },
-                        )
-                    }
+                androidx.compose.material3.Surface {
+                    NewDocumentDialogContent(
+                        validator = { _, name -> if (name.isBlank()) "invalid" else null },
+                        onDismiss = { dismissed = true },
+                        onConfirm = { k, n ->
+                            chosenKind = k
+                            chosenName = n
+                        },
+                    )
                 }
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("open_new_doc_dialog_test_btn").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag("new_doc_type_txt").fetchSemanticsNodes().isNotEmpty()
-        }
         composeRule.onNodeWithTag("new_doc_type_txt").assertIsDisplayed()
         composeRule.onNodeWithTag("new_doc_type_docx").assertIsDisplayed()
         composeRule.onNodeWithTag("new_doc_type_xlsx").assertIsDisplayed()
+        composeRule.onNodeWithTag("new_doc_type_docx").performClick()
+        composeRule.onNodeWithTag("new_document_name_field").assertTextContains("document.docx")
         composeRule.onNodeWithTag("new_doc_type_csv").performClick()
-        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("new_document_name_field").assertTextContains("table.csv")
         composeRule.onNodeWithTag("new_document_confirm_button").performClick()
         composeRule.waitForIdle()
 

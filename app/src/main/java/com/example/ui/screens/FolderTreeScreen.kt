@@ -48,6 +48,9 @@ import com.example.R
 import com.example.model.StorageRoot
 import com.example.model.TreeNodeItem
 import com.example.ui.components.GoldenFolderIcon
+import com.example.ui.components.SpecialSectionIcon
+import com.example.ui.components.SpecialSectionKind
+import com.example.ui.components.StorageRootBadgeIcon
 import com.example.ui.theme.LocalAppColors
 import com.example.ui.theme.NotoSansArabicFontFamily
 import com.example.ui.theme.RobotoFontFamily
@@ -168,7 +171,7 @@ fun FolderTreeScreen(
                         .heightIn(min = 48.dp).padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Rounded.Apps, null, tint = appColors.folderGoldDark)
+                    SpecialSectionIcon(kind = SpecialSectionKind.INSTALLED_APPS, size = 26.dp)
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.device_installed_apps), color = appColors.textPrimary)
                 }
@@ -237,20 +240,7 @@ private fun StorageRootHeaderRow(
                 )
             }
             Spacer(modifier = Modifier.width(6.dp))
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(appColors.activeAccent.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = if (root.isRemovable) Icons.Rounded.SdStorage else Icons.Rounded.Smartphone,
-                    contentDescription = null,
-                    tint = appColors.activeAccent,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+            StorageRootBadgeIcon(root = root, size = 34.dp)
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -318,6 +308,10 @@ private fun TreeFolderRow(
                 goldColor = appColors.folderGold,
                 goldDarkColor = appColors.folderGoldDark,
                 modifier = Modifier.size(28.dp),
+                isOpen = node.isExpanded,
+                isEmpty = !node.hasChildren,
+                isHidden = node.fileItem.isHidden,
+                isLocked = !node.fileItem.isReadable || !node.fileItem.isWritable,
             )
             Spacer(modifier = Modifier.width(10.dp))
             Text(

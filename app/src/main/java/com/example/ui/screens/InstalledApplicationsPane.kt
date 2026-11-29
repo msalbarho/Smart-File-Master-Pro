@@ -36,6 +36,9 @@ import com.example.R
 import com.example.model.InstalledAppInfo
 import com.example.model.PaneId
 import com.example.model.StorageRoot
+import com.example.ui.components.SpecialSectionIcon
+import com.example.ui.components.SpecialSectionKind
+import com.example.ui.components.StorageRootBadgeIcon
 import com.example.ui.theme.LocalAppColors
 import com.example.ui.theme.LocalSkySurfaceStyle
 import com.example.ui.theme.NotoSansArabicFontFamily
@@ -72,7 +75,7 @@ internal fun DeviceStorageMenuContent(
     if (onApps != null) {
         DropdownMenuItem(
             text = { Text(stringResource(R.string.device_installed_apps)) },
-            leadingIcon = { Icon(Icons.Rounded.Apps, null, tint = LocalAppColors.current.folderGoldDark) },
+            leadingIcon = { SpecialSectionIcon(kind = SpecialSectionKind.INSTALLED_APPS, size = 24.dp) },
             onClick = onApps,
             modifier = Modifier.testTag("device_installed_apps"),
         )
@@ -83,19 +86,9 @@ internal fun DeviceStorageMenuContent(
 @Composable
 private fun DeviceStorageMenuItem(root: StorageRoot, onRoot: (StorageRoot) -> Unit) {
     val colors = LocalAppColors.current
-    val icon = when {
-        root.isAppPrivate -> Icons.Rounded.Folder
-        root.isRemovable -> Icons.Rounded.SdStorage
-        else -> Icons.Rounded.Smartphone
-    }
     DropdownMenuItem(
         leadingIcon = {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (root.isAccessible) colors.activeAccent else colors.textSecondary,
-                modifier = Modifier.size(22.dp),
-            )
+            StorageRootBadgeIcon(root = root, size = 24.dp)
         },
         text = {
             Column(

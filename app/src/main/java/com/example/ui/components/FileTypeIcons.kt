@@ -5,34 +5,17 @@ import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.util.LruCache
 import androidx.annotation.VisibleForTesting
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Shortcut
-import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.Android
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.FontDownload
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.MenuBook
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.QuestionMark
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,43 +25,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.example.model.FileCategory
 import com.example.model.FileItem
-import com.example.ui.theme.BadgeAiOrange
-import com.example.ui.theme.BadgeApkGreen
-import com.example.ui.theme.BadgeAudioOrange
-import com.example.ui.theme.BadgeCodeSlate
-import com.example.ui.theme.BadgeDatabaseBlue
-import com.example.ui.theme.BadgeDocBlue
-import com.example.ui.theme.BadgeImageBlue
-import com.example.ui.theme.BadgePdfRed
-import com.example.ui.theme.BadgePptOrange
-import com.example.ui.theme.BadgePsdNavy
-import com.example.ui.theme.BadgeTextGray
-import com.example.ui.theme.BadgeUnknownGray
-import com.example.ui.theme.BadgeVideoPurple
-import com.example.ui.theme.BadgeXlsGreen
-import com.example.ui.theme.BadgeZipGold
+import com.example.model.StorageRoot
 import com.example.ui.theme.LocalAppColors
-import com.example.ui.theme.RobotoFontFamily
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -87,15 +47,8 @@ import java.io.File
 import java.util.Locale
 import kotlin.coroutines.coroutineContext
 
-private val BadgeEbookTeal = Color(0xFF0D9488)
-private val BadgeFontIndigo = Color(0xFF4F46E5)
-private val BadgeDiskCyan = Color(0xFF0891B2)
-private val BadgeExeSlate = Color(0xFF334155)
-private val BadgeShortcutSky = Color(0xFF0EA5E9)
-private val BadgeSplitApkTeal = Color(0xFF059669)
-
 private val NON_BITMAP_IMAGE_EXTENSIONS = setOf(
-    "svg", "raw", "dng", "cr2", "nef", "arw", "raf", "orf", "rw2",
+    "svg", "raw", "dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2",
 )
 
 internal object VideoThumbnailCache {
@@ -129,6 +82,8 @@ fun FileTypeIcon(
     item: FileItem,
     modifier: Modifier = Modifier,
     size: Dp = 36.dp,
+    allowMediaThumbnail: Boolean = true,
+    isFavoriteFolder: Boolean = false,
 ) {
     val appColors = LocalAppColors.current
     if (item.isDirectory || item.category == FileCategory.FOLDER) {
@@ -137,50 +92,79 @@ fun FileTypeIcon(
             goldColor = appColors.folderGold,
             goldDarkColor = appColors.folderGoldDark,
             modifier = modifier.size(size),
+            isEmpty = item.childCount == 0,
+            isHidden = item.isHidden,
+            isLocked = !item.isReadable || !item.isWritable,
+            isParent = item.name == "..",
+            isFavorite = isFavoriteFolder,
         )
         return
     }
 
-    when (item.category) {
-        FileCategory.IMAGE -> {
+    val spec = remember(item.name, item.extension, item.category) {
+        FileIconCatalog.resolveFileIconSpec(item)
+    }
+
+    when {
+        item.category == FileCategory.IMAGE && allowMediaThumbnail -> {
             ImageThumbnailIcon(
                 filePath = item.path,
                 extension = item.extension,
                 lastModifiedMillis = item.lastModifiedMillis,
                 sizeBytes = item.sizeBytes,
+                fallbackSpec = spec,
                 size = size,
                 modifier = modifier,
             )
         }
-        FileCategory.VIDEO -> {
+        item.category == FileCategory.VIDEO && allowMediaThumbnail -> {
             VideoThumbnailIcon(
                 filePath = item.path,
                 lastModifiedMillis = item.lastModifiedMillis,
                 sizeBytes = item.sizeBytes,
+                fallbackSpec = spec,
                 size = size,
                 modifier = modifier,
             )
         }
-        FileCategory.PDF -> DocumentBadgeIcon("PDF", BadgePdfRed, size, modifier)
-        FileCategory.PSD -> SquareBadgeIcon("Ps", BadgePsdNavy, size, modifier)
-        FileCategory.AI -> SquareBadgeIcon("Ai", BadgeAiOrange, size, modifier)
-        FileCategory.DOC -> SquareBadgeIcon("W", BadgeDocBlue, size, modifier)
-        FileCategory.XLS -> SquareBadgeIcon("X", BadgeXlsGreen, size, modifier)
-        FileCategory.PPT -> SquareBadgeIcon("P", BadgePptOrange, size, modifier)
-        FileCategory.EBOOK -> IconBadge(Icons.Rounded.MenuBook, BadgeEbookTeal, size, modifier)
-        FileCategory.ZIP -> ZipBadgeIcon(item.extension, size, modifier)
-        FileCategory.APK -> ApkBadgeIcon(item.extension, size, modifier)
-        FileCategory.AUDIO -> IconBadge(Icons.Rounded.MusicNote, BadgeAudioOrange, size, modifier)
-        FileCategory.TEXT -> IconBadge(Icons.Rounded.Description, BadgeTextGray, size, modifier)
-        FileCategory.CODE -> IconBadge(Icons.Rounded.Code, BadgeCodeSlate, size, modifier)
-        FileCategory.FONT -> IconBadge(Icons.Rounded.FontDownload, BadgeFontIndigo, size, modifier)
-        FileCategory.DISK_IMAGE -> IconBadge(Icons.Rounded.Album, BadgeDiskCyan, size, modifier)
-        FileCategory.DATABASE -> IconBadge(Icons.Rounded.Storage, BadgeDatabaseBlue, size, modifier)
-        FileCategory.EXECUTABLE -> IconBadge(Icons.Rounded.Terminal, BadgeExeSlate, size, modifier)
-        FileCategory.SHORTCUT -> IconBadge(Icons.AutoMirrored.Rounded.Shortcut, BadgeShortcutSky, size, modifier)
-        FileCategory.FOLDER -> GoldenFolderIcon(item.name, appColors.folderGold, appColors.folderGoldDark, modifier.size(size))
-        FileCategory.UNKNOWN -> IconBadge(Icons.Rounded.QuestionMark, BadgeUnknownGray, size, modifier)
+        else -> {
+            VectorFileIcon(
+                spec = spec,
+                size = size,
+                modifier = modifier,
+            )
+        }
     }
+}
+
+@Composable
+fun FileExtensionIcon(
+    fileName: String,
+    isDirectory: Boolean = false,
+    mimeType: String? = null,
+    modifier: Modifier = Modifier,
+    size: Dp = 36.dp,
+    isOpenFolder: Boolean = false,
+    isEmptyFolder: Boolean = false,
+) {
+    val appColors = LocalAppColors.current
+    if (isDirectory) {
+        GoldenFolderIcon(
+            folderName = fileName,
+            goldColor = appColors.folderGold,
+            goldDarkColor = appColors.folderGoldDark,
+            modifier = modifier.size(size),
+            isOpen = isOpenFolder,
+            isEmpty = isEmptyFolder,
+            isHidden = fileName.startsWith(".") && fileName != "..",
+            isParent = fileName == "..",
+        )
+        return
+    }
+    val spec = remember(fileName, mimeType) {
+        FileIconCatalog.resolveFileIconSpec(fileName, mimeType)
+    }
+    VectorFileIcon(spec = spec, size = size, modifier = modifier)
 }
 
 @Composable
@@ -189,262 +173,42 @@ fun GoldenFolderIcon(
     goldColor: Color,
     goldDarkColor: Color,
     modifier: Modifier = Modifier,
+    isOpen: Boolean = false,
+    isEmpty: Boolean = false,
+    isParent: Boolean = false,
+    isHidden: Boolean = false,
+    isLocked: Boolean = false,
+    isFavorite: Boolean = false,
 ) {
-    val lower = folderName.lowercase(Locale.ROOT)
-    val microBadge = when {
-        lower == "download" || lower == "downloads" -> BadgeApkGreen to Icons.Rounded.Download
-        lower == "images" || lower == "pictures" || lower == "dcim" -> BadgeImageBlue to Icons.Rounded.Image
-        lower == "music" || lower == "audio" -> BadgeAudioOrange to Icons.Rounded.MusicNote
-        lower == "videos" || lower == "movies" -> BadgeVideoPurple to Icons.Rounded.Movie
-        else -> null
+    val folderKind = remember(folderName, isOpen, isEmpty, isParent, isHidden, isLocked, isFavorite) {
+        FileIconCatalog.resolveFolderKind(
+            folderName = folderName,
+            isOpen = isOpen,
+            isEmpty = isEmpty,
+            isParent = isParent,
+            isHidden = isHidden,
+            isLocked = isLocked,
+            isFavorite = isFavorite,
+        )
     }
-
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = this.size.width
-            val h = this.size.height
-
-            val backPath = Path().apply {
-                moveTo(w * 0.08f, h * 0.24f)
-                lineTo(w * 0.08f, h * 0.19f)
-                quadraticTo(w * 0.08f, h * 0.13f, w * 0.16f, h * 0.13f)
-                lineTo(w * 0.38f, h * 0.13f)
-                quadraticTo(w * 0.44f, h * 0.13f, w * 0.48f, h * 0.21f)
-                lineTo(w * 0.84f, h * 0.21f)
-                quadraticTo(w * 0.92f, h * 0.21f, w * 0.92f, h * 0.29f)
-                lineTo(w * 0.92f, h * 0.82f)
-                quadraticTo(w * 0.92f, h * 0.88f, w * 0.84f, h * 0.88f)
-                lineTo(w * 0.16f, h * 0.88f)
-                quadraticTo(w * 0.08f, h * 0.88f, w * 0.08f, h * 0.82f)
-                close()
-            }
-            drawPath(path = backPath, color = goldDarkColor)
-
-            drawRoundRect(
-                color = Color(0xFFF8FAFC),
-                topLeft = Offset(w * 0.14f, h * 0.26f),
-                size = Size(w * 0.72f, h * 0.18f),
-                cornerRadius = CornerRadius(w * 0.04f, w * 0.04f),
-            )
-
-            drawRoundRect(
-                color = goldColor,
-                topLeft = Offset(w * 0.08f, h * 0.32f),
-                size = Size(w * 0.84f, h * 0.56f),
-                cornerRadius = CornerRadius(w * 0.10f, w * 0.10f),
-            )
-
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.26f),
-                topLeft = Offset(w * 0.10f, h * 0.33f),
-                size = Size(w * 0.80f, h * 0.05f),
-                cornerRadius = CornerRadius(w * 0.03f, w * 0.03f),
-            )
-        }
-
-        if (microBadge != null) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .size(15.dp)
-                    .clip(CircleShape)
-                    .background(microBadge.first)
-                    .border(1.dp, Color.White, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = microBadge.second,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(9.dp),
-                )
-            }
-        }
-    }
+    VectorFolderIcon(
+        kind = folderKind,
+        goldColor = goldColor,
+        goldDarkColor = goldDarkColor,
+        modifier = modifier,
+    )
 }
 
 @Composable
-private fun DocumentBadgeIcon(
-    label: String,
-    color: Color,
-    size: Dp,
+fun StorageRootBadgeIcon(
+    root: StorageRoot,
     modifier: Modifier = Modifier,
+    size: Dp = 34.dp,
 ) {
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(RoundedCornerShape(8.dp))
-            .background(color),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            fontFamily = RobotoFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = (size.value * 0.29f).coerceAtLeast(8f).sp,
-            color = Color.White,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Clip,
-        )
+    val kind = remember(root.id, root.title, root.path, root.isRemovable, root.isAppPrivate) {
+        FileIconCatalog.resolveStorageRootKind(root)
     }
-}
-
-@Composable
-private fun SquareBadgeIcon(
-    label: String,
-    color: Color,
-    size: Dp,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(RoundedCornerShape(8.dp))
-            .background(color),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            fontFamily = RobotoFontFamily,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = (if (label.length == 1) size.value * 0.44f else size.value * 0.34f).coerceAtLeast(8f).sp,
-            color = Color.White,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Clip,
-        )
-    }
-}
-
-@Composable
-private fun ZipBadgeIcon(
-    extension: String,
-    size: Dp,
-    modifier: Modifier = Modifier,
-) {
-    val label = remember(extension) {
-        when (extension.lowercase(Locale.ROOT)) {
-            "tar.gz", "tgz" -> "TGZ"
-            "tar.bz2", "tbz2", "tbz" -> "TBZ"
-            "tar.xz", "txz" -> "TXZ"
-            "tar.zst", "tzst" -> "ZST"
-            "tar.lz4" -> "LZ4"
-            "tar.lz" -> "TLZ"
-            "tar.z" -> "TAZ"
-            "rar" -> "RAR"
-            "7z" -> "7Z"
-            "tar" -> "TAR"
-            "gz" -> "GZ"
-            "bz2" -> "BZ2"
-            "xz" -> "XZ"
-            "zst" -> "ZST"
-            else -> "ZIP"
-        }
-    }
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(RoundedCornerShape(8.dp))
-            .background(BadgeZipGold),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val midX = this.size.width / 2f
-            val toothW = this.size.width * 0.14f
-            val toothH = this.size.height * 0.08f
-            for (i in 0..3) {
-                val y = this.size.height * (0.14f + i * 0.13f)
-                val x = if (i % 2 == 0) midX - toothW else midX
-                drawRect(
-                    color = Color(0xFF78350F),
-                    topLeft = Offset(x, y),
-                    size = Size(toothW, toothH),
-                )
-            }
-        }
-        Text(
-            text = label,
-            fontFamily = RobotoFontFamily,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = (size.value * 0.24f).coerceAtLeast(7.5f).sp,
-            color = Color(0xFF451A03),
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 2.dp),
-        )
-    }
-}
-
-@Composable
-private fun ApkBadgeIcon(
-    extension: String,
-    size: Dp,
-    modifier: Modifier = Modifier,
-) {
-    val extLower = extension.lowercase(Locale.ROOT)
-    val label = when (extLower) {
-        "apks" -> "APKS"
-        "xapk" -> "XAPK"
-        "apkm" -> "APKM"
-        "aab" -> "AAB"
-        else -> "APK"
-    }
-    val bgColor = if (extLower == "apk") BadgeApkGreen else BadgeSplitApkTeal
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(RoundedCornerShape(8.dp))
-            .background(bgColor),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Android,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier
-                .size(size * 0.54f)
-                .align(Alignment.TopCenter)
-                .padding(top = 2.dp),
-        )
-        Text(
-            text = label,
-            fontFamily = RobotoFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = (size.value * (if (label.length >= 4) 0.19f else 0.22f)).coerceAtLeast(6.5f).sp,
-            color = Color.White,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 2.dp),
-        )
-    }
-}
-
-@Composable
-private fun IconBadge(
-    icon: ImageVector,
-    color: Color,
-    size: Dp,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(RoundedCornerShape(8.dp))
-            .background(color),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(size * 0.56f),
-        )
-    }
+    StorageRootIcon(rootKind = kind, modifier = modifier, size = size)
 }
 
 @Composable
@@ -453,6 +217,7 @@ private fun ImageThumbnailIcon(
     extension: String,
     lastModifiedMillis: Long,
     sizeBytes: Long,
+    fallbackSpec: FileIconSpec,
     size: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -467,9 +232,7 @@ private fun ImageThumbnailIcon(
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(7.dp))
-            .background(BadgeImageBlue.copy(alpha = 0.16f))
-            .border(0.5.dp, appColors.divider, RoundedCornerShape(7.dp)),
+            .clip(RoundedCornerShape(7.dp)),
         contentAlignment = Alignment.Center,
     ) {
         if (loadFailed) {
@@ -479,20 +242,10 @@ private fun ImageThumbnailIcon(
                     .testTag("thumb_image_fallback"),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Image,
-                    contentDescription = null,
-                    tint = BadgeImageBlue,
-                    modifier = Modifier.size(size * 0.55f),
-                )
+                VectorFileIcon(spec = fallbackSpec, size = size)
             }
         } else {
-            Icon(
-                imageVector = Icons.Rounded.Image,
-                contentDescription = null,
-                tint = BadgeImageBlue,
-                modifier = Modifier.size(size * 0.55f),
-            )
+            VectorFileIcon(spec = fallbackSpec, size = size)
             val cacheKey = "$filePath:$lastModifiedMillis:$sizeBytes"
             AsyncImage(
                 model = ImageRequest.Builder(context)
@@ -505,7 +258,9 @@ private fun ImageThumbnailIcon(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 onError = { loadFailed = true },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .border(0.5.dp, appColors.divider, RoundedCornerShape(7.dp)),
             )
         }
     }
@@ -516,6 +271,7 @@ private fun VideoThumbnailIcon(
     filePath: String,
     lastModifiedMillis: Long,
     sizeBytes: Long,
+    fallbackSpec: FileIconSpec,
     size: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -534,9 +290,7 @@ private fun VideoThumbnailIcon(
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(7.dp))
-            .background(BadgeVideoPurple)
-            .border(0.5.dp, appColors.divider, RoundedCornerShape(7.dp)),
+            .clip(RoundedCornerShape(7.dp)),
         contentAlignment = Alignment.Center,
     ) {
         if (thumb != null) {
@@ -546,6 +300,7 @@ private fun VideoThumbnailIcon(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
+                    .border(0.5.dp, appColors.divider, RoundedCornerShape(7.dp))
                     .testTag("thumb_video_loaded"),
             )
             Box(
@@ -563,14 +318,14 @@ private fun VideoThumbnailIcon(
                 )
             }
         } else {
-            Icon(
-                imageVector = Icons.Rounded.PlayArrow,
-                contentDescription = null,
-                tint = Color.White,
+            Box(
                 modifier = Modifier
-                    .size(size * 0.58f)
+                    .fillMaxSize()
                     .testTag("thumb_video_fallback"),
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                VectorFileIcon(spec = fallbackSpec, size = size)
+            }
         }
     }
 }
