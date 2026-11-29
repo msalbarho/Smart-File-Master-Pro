@@ -454,7 +454,9 @@ object DocxDocumentEngine {
                         "word/_rels/document.xml.rels" -> updatedDocRels
                         else -> null
                     }
-                    val data = replacementBytes ?: zip.getInputStream(entry).use { it.readBytes() }
+                    val data = replacementBytes ?: OoxmlSecurity.readEntryBytesBounded(
+                        zip, entry, OoxmlSecurity.MAX_TOTAL_UNCOMPRESSED_BYTES,
+                    )
                     writeZipEntry(zos, entry.name, data)
                 }
                 if (needsInjectedNumbering) {

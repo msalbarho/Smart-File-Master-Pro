@@ -105,12 +105,13 @@ class LocalFileIoAdapter : FileIoAdapter {
         return try {
             val targetA = existingAncestor(a) ?: return false
             val targetB = existingAncestor(b) ?: return false
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O || Build.VERSION.SDK_INT == 0) {
-                Files.getFileStore(targetA.toPath()) == Files.getFileStore(targetB.toPath())
-            } else {
+            if (Build.VERSION.SDK_INT != 0) {
+                // Android may restrict the mount-table reads behind Files.getFileStore().
                 val statA = Os.stat(targetA.absolutePath)
                 val statB = Os.stat(targetB.absolutePath)
                 statA.st_dev == statB.st_dev
+            } else {
+                Files.getFileStore(targetA.toPath()) == Files.getFileStore(targetB.toPath())
             }
         } catch (_: Throwable) {
             false

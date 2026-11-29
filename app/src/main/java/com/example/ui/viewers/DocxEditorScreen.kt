@@ -1023,11 +1023,14 @@ private fun DocxTableView(
 @Composable
 private fun DocxImageView(block: DocxBlock.EmbeddedImage) {
     val appColors = LocalAppColors.current
-    val bitmap: Bitmap? = remember(block.id) {
+    val bitmap: Bitmap? = remember(block.imageBytes) {
         val bytes = block.imageBytes ?: return@remember null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        val sample = maxOf(1, maxOf(bounds.outWidth, bounds.outHeight) / 1024)
+        val longestSide = maxOf(bounds.outWidth, bounds.outHeight)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || longestSide > 32_768) return@remember null
+        var sample = 1
+        while (longestSide > 1024 * sample) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) }.getOrNull()
     }

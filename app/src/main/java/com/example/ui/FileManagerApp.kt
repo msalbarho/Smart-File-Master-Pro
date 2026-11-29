@@ -167,7 +167,11 @@ import com.example.viewmodel.AnalyzerSubScreen
 import com.example.viewmodel.StorageAnalyzerViewModel
 import com.example.viewmodel.TreeViewModel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.UUID
 
 private object Routes {
     const val EXPLORER = "explorer"
@@ -290,9 +294,13 @@ fun FileManagerApp(
             var renameTarget by remember { mutableStateOf<Pair<PaneId, FileItem>?>(null) }
             var compressTargets by remember { mutableStateOf<Pair<PaneId, List<String>>?>(null) }
             var archiveBrowserTarget by remember { mutableStateOf<Pair<PaneId, String>?>(null) }
-            var archiveBrowserEntries by remember { mutableStateOf<List<ArchiveEntry>>(emptyList()) }
-            var archiveBrowserLoading by remember { mutableStateOf(false) }
-            var archiveBrowserError by remember { mutableStateOf<String?>(null) }
+            var archiveBrowserEntries by remember(archiveBrowserTarget) { mutableStateOf<List<ArchiveEntry>>(emptyList()) }
+            var archiveBrowserLoading by remember(archiveBrowserTarget) { mutableStateOf(archiveBrowserTarget != null) }
+            var archiveBrowserError by remember(archiveBrowserTarget) { mutableStateOf<String?>(null) }
+            var archiveExtractOnOpen by remember { mutableStateOf(false) }
+            var archivePreviewRequest by remember(archiveBrowserTarget) { mutableStateOf<Pair<ArchiveEntry, String?>?>(null) }
+            var archivePreviewError by remember(archiveBrowserTarget) { mutableStateOf<String?>(null) }
+            var archivePreviewDirectory by remember { mutableStateOf<File?>(null) }
             var deleteTargets by remember { mutableStateOf<Pair<PaneId, List<String>>?>(null) }
             var detailsTarget by remember { mutableStateOf<FileDetails?>(null) }
             var sortTargetPaneId by remember { mutableStateOf<PaneId?>(null) }
@@ -408,23 +416,24 @@ fun FileManagerApp(
                 }
             }
 
-            fun openFileItem(paneId: PaneId, item: FileItem) {
+            fun openFileItem(paneId: PaneId, item: FileItem, archivePreview: Boolean = false) {
                 when (ViewerRouting.resolveFileOpenTarget(item)) {
                     FileOpenTarget.DIRECTORY -> {
                         explorerViewModel.openDirectory(paneId, item.path)
                     }
                     FileOpenTarget.ARCHIVE -> {
+                        archiveExtractOnOpen = false
                         archiveBrowserTarget = paneId to item.path
                     }
                     FileOpenTarget.IMAGE -> {
                         val paneItems = explorerViewModel.getPane(paneId).items
                         val allImages = paneItems.filter { it.category == FileCategory.IMAGE && !it.isDirectory }.map { it.path }
-                        activeViewer = ActiveViewer.Images(allImages.ifEmpty { listOf(item.path) }, item.path)
+                        activeViewer = ActiveViewer.Images(if (archivePreview) listOf(item.path) else allImages.ifEmpty { listOf(item.path) }, item.path)
                     }
                     FileOpenTarget.VIDEO -> {
                         val paneItems = explorerViewModel.getPane(paneId).items
                         val allVideos = paneItems.filter { it.category == FileCategory.VIDEO && !it.isDirectory }.map { it.path }
-                        activeViewer = ActiveViewer.Video(allVideos.ifEmpty { listOf(item.path) }, item.path)
+                        activeViewer = ActiveViewer.Video(if (archivePreview) listOf(item.path) else allVideos.ifEmpty { listOf(item.path) }, item.path)
                     }
                     FileOpenTarget.AUDIO -> {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -434,7 +443,7 @@ fun FileManagerApp(
                         }
                         val paneItems = explorerViewModel.getPane(paneId).items
                         val allAudios = paneItems.filter { it.category == FileCategory.AUDIO && !it.isDirectory }.map { it.path }
-                        audioController.playPlaylist(allAudios.ifEmpty { listOf(item.path) }, item.path)
+                        audioController.playPlaylist(if (archivePreview) listOf(item.path) else allAudios.ifEmpty { listOf(item.path) }, item.path)
                         activeViewer = ActiveViewer.Audio
                     }
                     FileOpenTarget.PDF -> {
@@ -452,6 +461,41 @@ fun FileManagerApp(
                     FileOpenTarget.EXTERNAL -> {
                         openExternalChooser(File(item.path))
                     }
+                }
+            }
+
+            LaunchedEffect(archiveBrowserTarget, archivePreviewRequest) {
+                val (paneId, archivePath) = archiveBrowserTarget ?: return@LaunchedEffect
+                val (entry, password) = archivePreviewRequest ?: return@LaunchedEffect
+                val directory = File(context.cacheDir, "sfm_archive_preview_${UUID.randomUUID()}")
+                var ownsDirectory = false
+                try {
+                    withContext(Dispatchers.IO) { ownsDirectory = directory.mkdir() }
+                    if (!ownsDirectory) {
+                        archivePreviewError = context.getString(R.string.archive_preview_failed)
+                        return@LaunchedEffect
+                    }
+                    explorerViewModel.previewArchiveEntry(archivePath, entry, directory, password)
+                        .onSuccess { item ->
+                            archivePreviewDirectory = directory
+                            openFileItem(paneId, item, archivePreview = true)
+                        }
+                        .onFailure { archivePreviewError = context.getString(R.string.archive_preview_failed) }
+                } finally {
+                    if (ownsDirectory && archivePreviewDirectory != directory) {
+                        withContext(NonCancellable + Dispatchers.IO) { directory.deleteRecursively() }
+                    }
+                    if (archivePreviewRequest?.first == entry) archivePreviewRequest = null
+                }
+            }
+            LaunchedEffect(activeViewer, archivePreviewDirectory) {
+                val directory = archivePreviewDirectory ?: return@LaunchedEffect
+                if (activeViewer == null) {
+                    if (audioState.currentTrackPath?.startsWith(directory.absolutePath + File.separator) == true) {
+                        audioController.stopAndRelease()
+                    }
+                    withContext(NonCancellable + Dispatchers.IO) { directory.deleteRecursively() }
+                    archivePreviewDirectory = null
                 }
             }
 
@@ -746,7 +790,7 @@ fun FileManagerApp(
                                             isSelectionMode = false, selectedPaths = emptySet(),
                                             isSearchActive = false, searchQuery = "",
                                         ) else filePane
-                                        val hasBlockingOverlay = activeViewer != null ||
+                                        val hasBlockingOverlay = activeViewer != null || archiveBrowserTarget != null ||
                                             drawerState.isOpen ||
                                             actionSheetTarget != null ||
                                             showExplorerOverflow ||
@@ -1011,7 +1055,11 @@ fun FileManagerApp(
                                                         }
                                                     },
                                                     onItemLongClick = { pId, item ->
-                                                        explorerViewModel.enterSelectionMode(pId, item.path)
+                                                        if (ViewerRouting.resolveFileOpenTarget(item) == FileOpenTarget.ARCHIVE) {
+                                                            actionSheetTarget = pId to item
+                                                        } else {
+                                                            explorerViewModel.enterSelectionMode(pId, item.path)
+                                                        }
                                                     },
                                                     onItemMoreClick = { pId, item ->
                                                         actionSheetTarget = pId to item
@@ -1271,6 +1319,7 @@ fun FileManagerApp(
                         initialPath = viewer.initialPath,
                         onDeleteFile = { path -> explorerViewModel.deletePaths(activePaneId, listOf(path)) },
                         onBack = { activeViewer = null },
+                        allowDelete = archivePreviewDirectory == null,
                     )
                 }
                 is ActiveViewer.Video -> {
@@ -1361,7 +1410,10 @@ fun FileManagerApp(
                     onRename = { renameTarget = paneId to item },
                     onShare = { FileFormatters.shareFiles(context, listOf(File(item.path))) },
                     onCompress = { compressTargets = paneId to listOf(item.path) },
-                    onExtract = { archiveBrowserTarget = paneId to item.path },
+                    onExtract = {
+                        archiveExtractOnOpen = true
+                        archiveBrowserTarget = paneId to item.path
+                    },
                     onToggleFavorite = { explorerViewModel.toggleFavorite(item.path) },
                     onDetails = {
                         scope.launch {
@@ -1455,10 +1507,24 @@ fun FileManagerApp(
                     destinations = destinations,
                     isLoading = archiveBrowserLoading,
                     errorMessage = archiveBrowserError,
+                    showExtractionInitially = archiveExtractOnOpen,
+                    showBrowser = activeViewer == null,
+                    isOpeningPreview = archivePreviewRequest != null || archivePreviewDirectory != null,
+                    previewError = archivePreviewError,
                     onDismiss = { archiveBrowserTarget = null },
                     onUnlock = {
                         archiveUnlockPassword = it
                         archiveUnlockAttempt++
+                    },
+                    onPreview = { entry, password ->
+                        val category = FileCategory.fromNameAndMime(entry.name, false, null)
+                        val item = FileItem(entry.name, entry.name, false, entry.sizeBytes, 0L, category = category)
+                        archivePreviewError = when (ViewerRouting.resolveFileOpenTarget(item)) {
+                            FileOpenTarget.EXTERNAL, FileOpenTarget.ARCHIVE, FileOpenTarget.DIRECTORY ->
+                                context.getString(R.string.archive_preview_unsupported)
+                            else -> if (entry.sizeBytes !in 0..(32L * 1024 * 1024)) context.getString(R.string.archive_preview_size) else null
+                        }
+                        if (archivePreviewError == null) archivePreviewRequest = entry to password
                     },
                     onExtract = { selected, destination, password ->
                         explorerViewModel.extractArchive(sourcePaneId, archivePath, destination, selected, password)

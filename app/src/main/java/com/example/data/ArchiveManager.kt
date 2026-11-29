@@ -127,6 +127,7 @@ class ArchiveManager(
         password: String? = null,
         isCancelled: () -> Boolean = { false },
         onProgress: (OperationProgress) -> Unit = {},
+        maxSelectedBytes: Long? = null,
     ): File {
         val archive = requireArchiveFile(archivePath)
         val destination = File(destinationDirectory).canonicalFile
@@ -150,6 +151,11 @@ class ArchiveManager(
                 }.any { it in selectedDirectories }
         }
         if (chosen.isEmpty()) throw IllegalArgumentException("No archive entries selected")
+        if (maxSelectedBytes != null) {
+            require(chosen.size == 1 && !chosen.single().isDirectory && chosen.single().sizeBytes in 0..maxSelectedBytes) {
+                "The selected entry cannot be previewed"
+            }
+        }
 
         val availableBytes = destination.usableSpace
         if (availableBytes > 0L && chosen.sumOf { it.sizeBytes } > availableBytes) {
@@ -169,7 +175,11 @@ class ArchiveManager(
                 Format.UNSUPPORTED -> throw UnsupportedOperationException("Unsupported archive format")
             }
             checkCancelled(isCancelled)
-            val finalFolder = publishStaged(stage, destination, archiveBaseName(archive.name), "", isCancelled)
+            // Preview callers own a private, disposable destination and can read the
+            // verified stage directly. Regular extraction still publishes as before.
+            val finalFolder = if (maxSelectedBytes == null) {
+                publishStaged(stage, destination, archiveBaseName(archive.name), "", isCancelled)
+            } else stage
             onProgress(OperationProgress(OperationType.EXTRACT, archive.name, chosen.size, chosen.size,
                 chosen.sumOf { it.sizeBytes.coerceAtLeast(0L) }, chosen.sumOf { it.sizeBytes.coerceAtLeast(0L) }))
             return finalFolder
@@ -687,14 +697,14 @@ class ArchiveManager(
             lower.endsWith(".tar") -> Format.TAR
             lower.endsWith(".zip") -> Format.ZIP
             lower.endsWith(".7z") -> Format.SEVEN_Z
-            lower.endsWith(".rar") -> Format.RAR
+            lower.endsWith(".rar") || lower.endsWith(".rar5") -> Format.RAR
             else -> Format.UNSUPPORTED
         }
     }
 
     private fun archiveBaseName(name: String): String {
         val lower = name.lowercase(java.util.Locale.ROOT)
-        val suffix = listOf(".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".tbz2", ".txz", ".zip", ".7z", ".tar", ".rar")
+        val suffix = listOf(".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".tbz2", ".txz", ".zip", ".7z", ".tar", ".rar", ".rar5")
             .firstOrNull { lower.endsWith(it) }
         return (if (suffix == null) name.substringBeforeLast('.', name) else name.dropLast(suffix.length)).let { if (it.isBlank() || it == "." || it == "..") "Archive" else it }
     }
@@ -722,13 +732,13 @@ class ArchiveManager(
         }
 
         fun isArchiveFileName(name: String): Boolean = when (formatExtension(name)) {
-            "zip", "7z", "rar", "tar", "tar.gz", "tgz", "tar.bz2", "tbz2", "tar.xz", "txz" -> true
+            "zip", "7z", "rar", "rar5", "tar", "tar.gz", "tgz", "tar.bz2", "tbz2", "tar.xz", "txz" -> true
             else -> false
         }
 
         private fun formatExtension(name: String): String {
             val lower = name.lowercase(java.util.Locale.ROOT)
-            return listOf(".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".tbz2", ".txz", ".zip", ".7z", ".rar", ".tar")
+            return listOf(".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".tbz2", ".txz", ".zip", ".7z", ".rar", ".rar5", ".tar")
                 .firstOrNull { lower.endsWith(it) }?.removePrefix(".") ?: ""
         }
 

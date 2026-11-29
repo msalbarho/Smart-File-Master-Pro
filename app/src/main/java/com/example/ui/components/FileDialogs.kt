@@ -1097,6 +1097,7 @@ fun NewDocumentDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 340.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1124,19 +1125,7 @@ fun NewDocumentDialog(
                     ) {
                         RadioButton(
                             selected = selectedKind == kind,
-                            onClick = {
-                                val prevExt = ".${selectedKind.extension}"
-                                val curTrimmed = fileName.trim()
-                                val base = if (curTrimmed.lowercase().endsWith(prevExt)) {
-                                    curTrimmed.dropLast(prevExt.length)
-                                } else {
-                                    curTrimmed.substringBeforeLast('.', curTrimmed)
-                                }.ifBlank { kind.defaultBaseName }
-                                val oldDefaults = NewDocumentKind.entries.map { it.defaultBaseName }.toSet()
-                                val nextBase = if (base in oldDefaults) kind.defaultBaseName else base
-                                selectedKind = kind
-                                fileName = "$nextBase.${kind.extension}"
-                            },
+                            onClick = null,
                             colors = RadioButtonDefaults.colors(selectedColor = appColors.activeAccent),
                         )
                         Spacer(modifier = Modifier.width(4.dp))

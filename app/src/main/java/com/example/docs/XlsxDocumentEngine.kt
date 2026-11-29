@@ -309,7 +309,9 @@ object XlsxDocumentEngine {
                 while (entries.hasMoreElements()) {
                     val entry = entries.nextElement()
                     if (!OoxmlSecurity.isSafeArchiveEntryName(entry.name)) continue
-                    val data = updatedEntries[entry.name] ?: zip.getInputStream(entry).use { it.readBytes() }
+                    val data = updatedEntries[entry.name] ?: OoxmlSecurity.readEntryBytesBounded(
+                        zip, entry, OoxmlSecurity.MAX_TOTAL_UNCOMPRESSED_BYTES,
+                    )
                     writeZipEntry(zos, entry.name, data)
                 }
             }

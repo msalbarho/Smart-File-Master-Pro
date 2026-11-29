@@ -255,4 +255,19 @@
     <string name="doc_save_editable_copy">Save Editable Copy</string>
     <string name="doc_csv_table_view">Table View</string>
     <string name="doc_csv_text_view">Text View</string>
+    <string name="archive_extract">Extract</string>
+    <string name="archive_password">Archive password</string>
+    <string name="archive_unlock">Retry with password</string>
+    <string name="archive_loading">Reading archive contents…</string>
+    <string name="archive_preview_loading">Opening preview…</string>
+    <string name="archive_empty">This archive is empty</string>
+    <string name="archive_extract_selected_to">Extract selection to %1$s</string>
+    <string name="archive_extract_all_to">Extract all to %1$s</string>
+    <string name="archive_other_folder">Another folder</string>
+    <string name="archive_folder_path">Full folder path</string>
+    <string name="archive_extract_selected">Extract selection</string>
+    <string name="archive_extract_all">Extract all</string>
+    <string name="archive_preview_unsupported">Preview is unavailable for this file type</string>
+    <string name="archive_preview_size">This file exceeds the 32 MB preview limit</string>
+    <string name="archive_preview_failed">Could not open the file preview</string>
 </resources>

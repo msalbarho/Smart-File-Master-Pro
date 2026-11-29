@@ -298,6 +298,7 @@ class StorageAnalyzerPhase09Test {
                 volumeId = volume.id,
                 volumeRootPath = volume.path,
                 transactionState = TrashTransactionState.PENDING_TRASH,
+                sha256 = sha256Hex("keep me"),
             ),
         )
 
@@ -325,6 +326,30 @@ class StorageAnalyzerPhase09Test {
         assertTrue(orig1.exists())
         assertFalse(partialTrash1.exists())
         assertFalse(staleTrash2.exists())
+        assertTrue(manager.listEntries(listOf(volume)).isEmpty())
+    }
+
+    @Test
+    fun interruptedDeletionJournalCannotTargetFilesOutsideTrash() = runBlocking {
+        val volumeDir = File(tempRoot, "volume_journal_boundary").apply { mkdirs() }
+        val volume = makeVolume(volumeDir)
+        val manager = RecycleBinManager()
+        val metadata = manager.getMetadataDir(volumeDir.path).apply { mkdirs() }
+        val outside = File(volumeDir, "entry_document.txt").apply { writeText("keep") }
+        writeRawMeta(File(metadata, "entry.meta"), TrashEntry(
+            id = "entry",
+            originalPath = outside.absolutePath,
+            trashPath = outside.absolutePath,
+            originalName = "document.txt",
+            isDirectory = false,
+            sizeBytes = outside.length(),
+            deletedAtMillis = 1L,
+            volumeId = volume.id,
+            volumeRootPath = volume.path,
+            transactionState = TrashTransactionState.PENDING_PERMANENT_DELETE,
+        ))
+        manager.recoverInterruptedTrashOperations(listOf(volume))
+        assertEquals("keep", outside.readText())
         assertTrue(manager.listEntries(listOf(volume)).isEmpty())
     }
 

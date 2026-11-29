@@ -59,6 +59,25 @@ class ArchiveManagerTest {
     }
 
     @Test
+    fun browsingLeavesDestinationEmptyAndPreviewExtractsOnlyOneBoundedMember() {
+        val zip = File(tempRoot, "browse.zip")
+        writeZip(zip, "folder/nested/preview.txt" to "hello", "folder/other.txt" to "other", "outside.txt" to "outside")
+        val cache = File(tempRoot, "preview-cache").apply { mkdir() }
+        val manager = ArchiveManager()
+
+        val entries = manager.listEntries(zip.path)
+        assertEquals(setOf("folder/nested/preview.txt", "folder/other.txt", "outside.txt"), entries.map { it.name }.toSet())
+        assertTrue(cache.listFiles().orEmpty().isEmpty())
+
+        val preview = "folder/nested/preview.txt"
+        assertTrue(runCatching { manager.extract(zip.path, cache.path, setOf(preview), maxSelectedBytes = 4) }.isFailure)
+        assertTrue(cache.listFiles().orEmpty().isEmpty())
+        val output = manager.extract(zip.path, cache.path, setOf(preview), maxSelectedBytes = 5)
+        assertEquals(listOf(preview), output.walkTopDown().filter { it.isFile }.map { it.relativeTo(output).invariantSeparatorsPath }.toList())
+        assertEquals("hello", File(output, preview).readText())
+    }
+
+    @Test
     fun zipTraversalIsRejectedBeforeAnyFilesArePublished() {
         val zip = File(tempRoot, "traversal.zip")
         writeZip(zip, "../../escaped.txt" to "unsafe")

@@ -300,9 +300,10 @@ class FileRepository(
         password: String? = null,
         isCancelled: () -> Boolean = { false },
         onProgress: (com.example.model.OperationProgress) -> Unit = {},
+        maxSelectedBytes: Long? = null,
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
-            archiveManager.extract(archivePath, destDirPath, selectedEntries, password, { isCancelled() || !isActive }, onProgress)
+            archiveManager.extract(archivePath, destDirPath, selectedEntries, password, { isCancelled() || !isActive }, onProgress, maxSelectedBytes)
         }
     }
 

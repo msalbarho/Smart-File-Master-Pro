@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -144,7 +145,9 @@ class ViewersAndMediaPhase05Test {
             }
         }
 
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("text_truncated_banner").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("text_back_button").assertIsDisplayed()
         composeRule.onNodeWithTag("text_search_toggle").assertIsDisplayed()
         composeRule.onNodeWithTag("text_copy_all_button").assertIsDisplayed()

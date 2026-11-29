@@ -31,6 +31,7 @@ import com.example.model.StorageRoot
 import com.example.model.oppositePane
 import com.example.util.OperationMessageLocalizer
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +44,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.EnumMap
 import java.util.Locale
@@ -157,7 +159,16 @@ class ExplorerViewModel @JvmOverloads constructor(
 
     init {
         recoveryJob = viewModelScope.launch {
-            val report = fileRepository.recoverInterruptedTransactions()
+            val documentDrafts = com.example.docs.DocumentTransactionSaver(
+                draftDir = File(getApplication<Application>().filesDir, "sfm_doc_drafts"),
+            ).recoverCompletedSaves()
+            val fileReport = fileRepository.recoverInterruptedTransactions()
+            val report = fileReport.copy(
+                pendingUnresolvedCount = fileReport.pendingUnresolvedCount + documentDrafts.size,
+                errorReasons = fileReport.errorReasons + documentDrafts.map {
+                    "تم الاحتفاظ بمسودة مستند بعد انقطاع الحفظ: ${it.targetPath}"
+                },
+            )
             if (report.restoredCount > 0 ||
                 report.finalizedCount > 0 ||
                 report.ambiguousBackupPaths.isNotEmpty() ||
@@ -1229,6 +1240,23 @@ class ExplorerViewModel @JvmOverloads constructor(
 
     suspend fun listArchiveEntries(archivePath: String, password: String? = null): Result<List<com.example.data.ArchiveEntry>> =
         fileRepository.listArchiveEntries(archivePath, password)
+
+    suspend fun previewArchiveEntry(
+        archivePath: String,
+        entry: com.example.data.ArchiveEntry,
+        cacheDirectory: File,
+        password: String?,
+    ): Result<com.example.model.FileItem> = withContext(Dispatchers.IO) {
+        fileRepository.extractArchive(
+            archivePath, cacheDirectory.absolutePath, setOf(entry.name), password,
+            maxSelectedBytes = 32L * 1024 * 1024,
+        ).mapCatching { output ->
+            val root = output.canonicalFile
+            val preview = File(root, entry.name).canonicalFile
+            check(preview.path.startsWith(root.path + File.separator) && preview.isFile && preview.setReadOnly())
+            fileRepository.buildFileItem(preview)
+        }
+    }
 
     fun extractArchive(
         paneId: PaneId,

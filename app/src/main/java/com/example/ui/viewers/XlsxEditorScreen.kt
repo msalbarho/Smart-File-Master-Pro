@@ -139,8 +139,6 @@ fun XlsxEditorScreen(
     var overwriteCandidate by remember { mutableStateOf<File?>(null) }
     var externalConflict by remember { mutableStateOf<DocumentSaveResult.ExternalConflict?>(null) }
 
-    val isDirty = isEditMode && editedCellsBySheetPath.values.any { it.isNotEmpty() }
-
     LaunchedEffect(currentFilePath, reloadNonce) {
         isLoading = true
         loadError = null
@@ -168,9 +166,16 @@ fun XlsxEditorScreen(
         return sheetEdits[row to col] ?: activeSheet?.cells?.get(row to col)
     }
 
+    val selectedCell = currentCellAt(selectedCoord.first, selectedCoord.second)
+    val hasCellDraft = isEditMode && activeSheet != null &&
+        cellDraftText != (selectedCell?.formula ?: selectedCell?.rawValue.orEmpty())
+    val isDirty = isEditMode && (hasCellDraft || editedCellsBySheetPath.values.any { it.isNotEmpty() })
+
     fun selectCell(coord: Pair<Int, Int>) {
         selectedCoord = coord
-        val cell = currentCellAt(coord.first, coord.second)
+        // A sheet change and its first-cell selection happen in the same callback.
+        val sheet = workbook?.sheets?.getOrNull(selectedSheetIndex)
+        val cell = sheet?.let { editedCellsBySheetPath[it.entryPath]?.get(coord) ?: it.cells[coord] }
         cellDraftText = cell?.formula ?: cell?.rawValue ?: ""
     }
 
@@ -183,7 +188,11 @@ fun XlsxEditorScreen(
         editedCellsBySheetPath = editedCellsBySheetPath.toMutableMap().apply {
             put(sheet.entryPath, currentMap)
         }
-        cellDraftText = rawInput
+        cellDraftText = newCell.formula ?: newCell.rawValue
+    }
+
+    fun applyPendingCell() {
+        if (hasCellDraft) applyCellEdit(selectedCoord, cellDraftText)
     }
 
     fun requestLeave(action: XlsxLeaveAction) {
@@ -199,8 +208,10 @@ fun XlsxEditorScreen(
 
     fun performSave(allowConflictOverride: Boolean = false, afterSuccess: (() -> Unit)? = null) {
         val wb = workbook ?: return
+        if (isSaving) return
+        applyPendingCell()
+        isSaving = true
         scope.launch {
-            isSaving = true
             val res = XlsxDocumentEngine.saveEdits(
                 file = file,
                 editedCellsBySheetPath = editedCellsBySheetPath,
@@ -225,8 +236,10 @@ fun XlsxEditorScreen(
     }
 
     fun performSaveAs(dest: File, overwrite: Boolean = false) {
+        if (isSaving) return
+        applyPendingCell()
+        isSaving = true
         scope.launch {
-            isSaving = true
             val res = XlsxDocumentEngine.saveAs(
                 originalFile = file,
                 destinationFile = dest,
@@ -358,15 +371,26 @@ fun XlsxEditorScreen(
                                 Icon(Icons.Rounded.SaveAs, stringResource(R.string.doc_action_save_as))
                             }
                             IconButton(
-                                onClick = { history.undo(editedCellsBySheetPath)?.let { editedCellsBySheetPath = it } },
-                                enabled = history.canUndo && !isSaving,
+                                onClick = {
+                                    applyPendingCell()
+                                    history.undo(editedCellsBySheetPath)?.let {
+                                        editedCellsBySheetPath = it
+                                        selectCell(selectedCoord)
+                                    }
+                                },
+                                enabled = (hasCellDraft || history.canUndo) && !isSaving,
                                 modifier = Modifier.testTag("xlsx_undo_button"),
                             ) {
                                 Icon(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.doc_action_undo))
                             }
                             IconButton(
-                                onClick = { history.redo(editedCellsBySheetPath)?.let { editedCellsBySheetPath = it } },
-                                enabled = history.canRedo && !isSaving,
+                                onClick = {
+                                    history.redo(editedCellsBySheetPath)?.let {
+                                        editedCellsBySheetPath = it
+                                        selectCell(selectedCoord)
+                                    }
+                                },
+                                enabled = !hasCellDraft && history.canRedo && !isSaving,
                                 modifier = Modifier.testTag("xlsx_redo_button"),
                             ) {
                                 Icon(Icons.AutoMirrored.Rounded.Redo, stringResource(R.string.doc_action_redo))
@@ -460,6 +484,7 @@ fun XlsxEditorScreen(
                             FilterChip(
                                 selected = idx == selectedSheetIndex,
                                 onClick = {
+                                    applyPendingCell()
                                     selectedSheetIndex = idx
                                     selectCell(0 to 0)
                                 },
@@ -471,7 +496,6 @@ fun XlsxEditorScreen(
                     HorizontalDivider(thickness = 0.5.dp, color = appColors.divider)
 
                     // Formula / Cell Inspector + Inline Editor Bar
-                    val selectedCell = currentCellAt(selectedCoord.first, selectedCoord.second)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -504,6 +528,7 @@ fun XlsxEditorScreen(
                                 BasicTextField(
                                     value = cellDraftText,
                                     onValueChange = { cellDraftText = it },
+                                    readOnly = isSaving,
                                     singleLine = true,
                                     textStyle = TextStyle(
                                         fontFamily = RobotoFontFamily,
@@ -608,7 +633,10 @@ fun XlsxEditorScreen(
                                                 width = if (isSelected) 1.5.dp else 0.5.dp,
                                                 color = if (isSelected) appColors.activeAccent else appColors.divider,
                                             )
-                                            .clickable { selectCell(r to c) }
+                                            .clickable {
+                                                applyPendingCell()
+                                                selectCell(r to c)
+                                            }
                                             .padding(horizontal = 8.dp),
                                         contentAlignment = Alignment.CenterStart,
                                     ) {
@@ -647,6 +675,7 @@ fun XlsxEditorScreen(
                 pendingLeave = null
                 editedCellsBySheetPath = emptyMap()
                 history.clear()
+                selectCell(selectedCoord)
                 when (action) {
                     XlsxLeaveAction.CLOSE -> onBack()
                     XlsxLeaveAction.EXIT_EDIT -> isEditMode = false

@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -529,6 +531,43 @@ class DocumentEditorsPhase12Test {
     // =========================================================================
 
     @Test
+    fun `saver preserves destinations created or changed during staging`() = runBlocking<Unit> {
+        val target = File(tempDir, "race.txt").apply { writeText("before") }
+        val baseline = DocumentTransactionSaver().captureBaseline(target)
+        val saver = DocumentTransactionSaver(onBeforeCommitReplace = { _, destination, _ ->
+            destination.writeText("change")
+            destination.setLastModified(baseline.lastModifiedMillis)
+        })
+        assertTrue(saver.saveExisting(target, baseline, writePayload = { it.write(65) }) is DocumentSaveResult.ExternalConflict)
+        assertEquals("change", target.readText())
+
+        val newcomer = File(tempDir, "new-race.txt")
+        assertTrue(saver.saveAs(newcomer, writePayload = { it.write(65) }) is DocumentSaveResult.DestinationExists)
+        assertEquals("change", newcomer.readText())
+    }
+
+    @Test
+    fun `startup preserves incomplete saves and cleans only hash verified completed saves`() = runBlocking<Unit> {
+        val drafts = File(tempDir, "startup-drafts")
+        val target = File(tempDir, "startup.txt").apply { writeText("original") }
+        val saver = DocumentTransactionSaver(draftDir = drafts, onBeforeCommitReplace = { _, _, _ ->
+            throw IOException("Interrupted before publication")
+        })
+        val result = saver.saveExisting(target, saver.captureBaseline(target), writePayload = { it.write("edited".toByteArray()) })
+        assertTrue(result is DocumentSaveResult.Failure)
+        val backup = File((result as DocumentSaveResult.Failure).backupPreservedPath!!)
+        val restarted = DocumentTransactionSaver(draftDir = drafts)
+        assertEquals("edited", restarted.recoverCompletedSaves().single().draftFile.readText())
+        assertEquals("original", target.readText())
+        assertEquals("original", backup.readText())
+
+        target.writeText("edited")
+        assertTrue(restarted.recoverCompletedSaves().isEmpty())
+        assertFalse(backup.exists())
+        assertEquals("edited", target.readText())
+    }
+
+    @Test
     fun `viewer routing resolves docx xlsx xlsm csv tsv internally and keeps legacy office external`() {
         fun item(name: String, cat: FileCategory) = FileItem(
             name = name,
@@ -615,6 +654,18 @@ class DocumentEditorsPhase12Test {
     fun `xlsx editor toggles into edit mode cleanly`() = runBlocking<Unit> {
         val xlsxFile = File(tempDir, "calc.xlsx")
         XlsxDocumentEngine.createEmptyXlsx(tempDir, "calc.xlsx", "Budget").getOrThrow()
+        val workbookPath = "xl/workbook.xml"
+        val relationshipsPath = "xl/_rels/workbook.xml.rels"
+        val secondSheet = """<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Second sheet</t></is></c></row></sheetData></worksheet>"""
+        rewriteZipReplacingAndAdding(xlsxFile, mapOf(
+            workbookPath to readZipEntryBytes(xlsxFile, workbookPath)!!.decodeToString().replace(
+                "</sheets>", """<sheet name="Second" sheetId="2" r:id="rId99"/></sheets>""",
+            ).encodeToByteArray(),
+            relationshipsPath to readZipEntryBytes(xlsxFile, relationshipsPath)!!.decodeToString().replace(
+                "</Relationships>",
+                """<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/></Relationships>""",
+            ).encodeToByteArray(),
+        ), mapOf("xl/worksheets/sheet2.xml" to secondSheet.encodeToByteArray()))
 
         composeRule.setContent {
             SmartFileMasterTheme {
@@ -636,6 +687,16 @@ class DocumentEditorsPhase12Test {
         composeRule.onNodeWithTag("doc_save_button").assertIsDisplayed()
         composeRule.onNodeWithTag("xlsx_cell_input").assertIsDisplayed()
         composeRule.onNodeWithTag("xlsx_cell_apply_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("xlsx_sheet_tab_1").performClick()
+        composeRule.onNodeWithTag("xlsx_cell_input").assertTextEquals("Second sheet")
+        composeRule.onNodeWithTag("xlsx_sheet_tab_0").performClick()
+        composeRule.onNodeWithTag("xlsx_cell_input").assertTextEquals("")
+        composeRule.onNodeWithTag("xlsx_cell_input").performTextInput("12")
+        composeRule.onNodeWithTag("doc_save_button").assertIsEnabled()
+        composeRule.onNodeWithTag("xlsx_undo_button").performClick()
+        composeRule.onNodeWithTag("xlsx_cell_input").assertTextEquals("")
+        composeRule.onNodeWithTag("xlsx_redo_button").performClick()
+        composeRule.onNodeWithTag("xlsx_cell_input").assertTextEquals("12")
     }
 
     @Test

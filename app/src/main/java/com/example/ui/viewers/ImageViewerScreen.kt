@@ -118,6 +118,7 @@ fun ImageViewerScreen(
     initialPath: String,
     onDeleteFile: (String) -> Unit,
     onBack: () -> Unit,
+    allowDelete: Boolean = true,
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
@@ -463,8 +464,10 @@ fun ImageViewerScreen(
                     IconButton(onClick = { FileFormatters.shareFiles(context, listOf(currentFile)) }) {
                         Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.action_share))
                     }
-                    IconButton(onClick = { showDeleteConfirm = true }) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.action_delete))
+                    if (allowDelete) {
+                        IconButton(onClick = { showDeleteConfirm = true }) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.action_delete))
+                        }
                     }
                 }
             }

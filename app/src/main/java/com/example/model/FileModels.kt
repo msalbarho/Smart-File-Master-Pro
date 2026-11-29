@@ -68,7 +68,7 @@ enum class FileCategory {
                 "epub", "mobi", "azw", "azw3", "fb2" -> EBOOK
                 "xls", "xlsx", "xlsm", "xlsb", "csv", "tsv", "ods", "numbers" -> XLS
                 "ppt", "pptx", "odp", "pps", "ppsx", "key" -> PPT
-                "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz",
+                "zip", "rar", "rar5", "7z", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz",
                 "zst", "tzst", "lz4", "cab", "ace", "arj", "lzh",
                 "tar.gz", "tar.bz2", "tar.xz", "tar.zst", "tar.lz4", "tar.lz", "tar.z" -> ZIP
                 "apk", "apks", "xapk", "aab", "apkm" -> APK

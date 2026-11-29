@@ -286,4 +286,19 @@
     <string name="doc_save_editable_copy">حفظ نسخة قابلة للتحرير</string>
     <string name="doc_csv_table_view">عرض الجدول</string>
     <string name="doc_csv_text_view">عرض النص</string>
+    <string name="archive_extract">استخراج</string>
+    <string name="archive_password">كلمة مرور الأرشيف</string>
+    <string name="archive_unlock">إعادة المحاولة بكلمة المرور</string>
+    <string name="archive_loading">جارٍ قراءة محتويات الأرشيف…</string>
+    <string name="archive_preview_loading">جارٍ فتح المعاينة…</string>
+    <string name="archive_empty">الأرشيف فارغ</string>
+    <string name="archive_extract_selected_to">استخراج المحدد إلى %1$s</string>
+    <string name="archive_extract_all_to">استخراج الكل إلى %1$s</string>
+    <string name="archive_other_folder">مجلد آخر</string>
+    <string name="archive_folder_path">المسار الكامل للمجلد</string>
+    <string name="archive_extract_selected">استخراج المحدد</string>
+    <string name="archive_extract_all">استخراج الكل</string>
+    <string name="archive_preview_unsupported">المعاينة غير متاحة لهذا النوع من الملفات</string>
+    <string name="archive_preview_size">حجم الملف يتجاوز حد المعاينة (32 ميغابايت)</string>
+    <string name="archive_preview_failed">تعذر فتح معاينة الملف</string>
 </resources>

@@ -117,29 +117,11 @@ class DocumentTransactionSaver(
             }
         }
 
-        // External conflict detection before staging/mutating
-        if (!allowExternalConflictOverride && baseline.exists) {
-            if (!io.exists(targetFile)) {
-                return@withContext DocumentSaveResult.ExternalConflict(
-                    currentModifiedMillis = 0L,
-                    currentSizeBytes = 0L,
-                    deletedExternally = true,
-                )
-            }
-            val currentMod = io.lastModified(targetFile)
-            val currentSize = io.length(targetFile)
-            val metadataChanged = currentMod != baseline.lastModifiedMillis || currentSize != baseline.sizeBytes
-            if (metadataChanged) {
-                val currentSha = runCatching { io.computeSha256(targetFile) }.getOrNull()
-                if (baseline.sha256 == null || currentSha != baseline.sha256) {
-                    return@withContext DocumentSaveResult.ExternalConflict(
-                        currentModifiedMillis = currentMod,
-                        currentSizeBytes = currentSize,
-                        deletedExternally = false,
-                    )
-                }
-            }
+        if (baseline.path != targetFile.absolutePath) {
+            return@withContext DocumentSaveResult.Failure("مسار الملف لا يطابق النسخة المفتوحة")
         }
+        val original = if (allowExternalConflictOverride && baseline.exists) captureBaseline(targetFile) else baseline
+        detectConflict(targetFile, original)?.let { return@withContext it }
 
         val requiredMinimum = maxOf(4096L, estimatedPayloadBytes)
         val usable = io.usableSpaceBytes(parent)
@@ -159,10 +141,6 @@ class DocumentTransactionSaver(
                 writePayload(out)
             }
             val writtenBytes = io.length(stagingFile)
-            val spaceAfterWrite = io.usableSpaceBytes(parent)
-            if (spaceAfterWrite != null && io.exists(targetFile) && spaceAfterWrite < io.length(targetFile) / 8L) {
-                // Keep proceeding only if backup space exists; handled below cleanly
-            }
 
             // 2. Structural & content validation of staged file BEFORE touching original
             val validation = validator(stagingFile)
@@ -179,21 +157,21 @@ class DocumentTransactionSaver(
                     return@withContext DocumentSaveResult.Failure("تعذر حساب بصمة التحقق للملف المؤقت")
                 }
 
-            // Optional app-private draft copy so interrupted commit keeps user's edited payload recoverable
-            draftSaved = saveRecoveryDraft(draftId, targetFile, stagingFile)
+            detectConflict(targetFile, original)?.let {
+                stagingFile.delete()
+                return@withContext it
+            }
 
             // 3. Create verified backup of original if target exists
-            if (io.exists(targetFile)) {
+            if (original.exists) {
                 val bak = allocateUniqueTempFile(parent, ".sfm_doc_bak_")
                     ?: run {
                         stagingFile.delete()
                         return@withContext DocumentSaveResult.Failure("تعذر إنشاء نسخة احتياطية آمنة قبل الاستبدال")
                     }
                 backupFile = bak
-                val origSha = io.computeSha256(targetFile)
-                val origLen = io.length(targetFile)
                 copyVerified(targetFile, bak)
-                if (io.length(bak) != origLen || (origSha != null && io.computeSha256(bak) != origSha)) {
+                if (io.length(bak) != original.sizeBytes || io.computeSha256(bak) != original.sha256) {
                     bak.delete()
                     stagingFile.delete()
                     return@withContext DocumentSaveResult.Failure(
@@ -203,15 +181,34 @@ class DocumentTransactionSaver(
                 }
             }
 
+            draftSaved = saveRecoveryDraft(draftId, targetFile, stagingFile, expectedSha, backupFile, original.sha256)
+            if (draftDir != null && !draftSaved) {
+                return@withContext DocumentSaveResult.Failure(
+                    reason = "تعذر حفظ سجل الاسترداد قبل نشر الملف",
+                    backupPreservedPath = backupFile?.absolutePath,
+                )
+            }
+
             onBeforeCommitReplace?.invoke(stagingFile, targetFile, backupFile)
 
-            // 4. Commit replacement (atomic replace if supported, else backup-and-rename)
-            val replaced = replaceTargetFromStaging(stagingFile, targetFile)
-            if (!replaced) {
-                if (backupFile != null && backupFile.exists() && !io.exists(targetFile)) {
-                    replaceTargetFromStaging(backupFile, targetFile)
+            detectConflict(targetFile, original)?.let {
+                stagingFile.delete()
+                return@withContext it
+            }
+            // Publish without unlinking a destination. Keep rollback material if publication fails.
+            val replaced = if (original.exists) {
+                replaceTargetFromStaging(stagingFile, targetFile)
+            } else {
+                when (io.moveNoReplace(stagingFile, targetFile)) {
+                    MoveNoReplaceResult.SUCCESS -> true
+                    MoveNoReplaceResult.ALREADY_EXISTS -> {
+                        stagingFile.delete()
+                        return@withContext DocumentSaveResult.DestinationExists(targetFile)
+                    }
+                    MoveNoReplaceResult.FAILED -> false
                 }
-                if (stagingFile.exists()) stagingFile.delete()
+            }
+            if (!replaced) {
                 return@withContext DocumentSaveResult.Failure(
                     reason = "تعذر استبدال الملف الوجهة بأمان",
                     backupPreservedPath = backupFile?.takeIf { it.exists() }?.absolutePath,
@@ -223,14 +220,9 @@ class DocumentTransactionSaver(
             val destLen = io.length(targetFile)
             val destSha = io.computeSha256(targetFile)
             if (destLen != writtenBytes || destSha != expectedSha) {
-                var backupKept: String? = null
-                if (backupFile != null && backupFile.exists()) {
-                    val restored = replaceTargetFromStaging(backupFile, targetFile)
-                    if (!restored) backupKept = backupFile.absolutePath
-                }
                 return@withContext DocumentSaveResult.Failure(
                     reason = "فشل التحقق بعد الحفظ؛ تم الحفاظ على البيانات السابقة",
-                    backupPreservedPath = backupKept,
+                    backupPreservedPath = backupFile?.absolutePath,
                     draftPreserved = draftSaved,
                 )
             }
@@ -254,9 +246,6 @@ class DocumentTransactionSaver(
             )
         } catch (t: Throwable) {
             if (stagingFile.exists()) stagingFile.delete()
-            if (backupFile != null && backupFile.exists() && !io.exists(targetFile)) {
-                runCatching { replaceTargetFromStaging(backupFile, targetFile) }
-            }
             DocumentSaveResult.Failure(
                 reason = t.message ?: "فشلت عملية الحفظ الآمن",
                 backupPreservedPath = backupFile?.takeIf { it.exists() }?.absolutePath,
@@ -297,7 +286,6 @@ class DocumentTransactionSaver(
         saveExisting(
             targetFile = destinationFile,
             baseline = baseline,
-            allowExternalConflictOverride = true,
             estimatedPayloadBytes = estimatedPayloadBytes,
             writePayload = writePayload,
             validator = validator,
@@ -362,10 +350,14 @@ class DocumentTransactionSaver(
             }.getOrDefault(false)
             if (!loaded) continue
             val id = props.getProperty("id") ?: continue
+            if (!isDraftId(id) || meta.name != "$id.draft.meta") continue
             val target = props.getProperty("targetPath") ?: continue
             val savedAt = props.getProperty("savedAtMillis")?.toLongOrNull() ?: 0L
             val payloadFile = File(dir, "$id.draft.bin")
-            if (payloadFile.exists() && payloadFile.isFile) {
+            val expectedSha = props.getProperty("expectedSha256")
+            if (payloadFile.isFile && !io.isSymbolicLink(payloadFile) &&
+                (expectedSha == null || runCatching { io.computeSha256(payloadFile) }.getOrNull() == expectedSha)
+            ) {
                 results.add(DocumentDraftSnapshot(target, payloadFile, savedAt))
             }
         }
@@ -377,6 +369,37 @@ class DocumentTransactionSaver(
         return listDraftSnapshots()
             .filter { it.targetPath == targetPath }
             .maxByOrNull { it.savedAtMillis }
+    }
+
+    suspend fun recoverCompletedSaves(): List<DocumentDraftSnapshot> = withContext(Dispatchers.IO) {
+        val dir = draftDir ?: return@withContext emptyList()
+        for (meta in dir.listFiles().orEmpty()) {
+            if (!meta.isFile || !meta.name.endsWith(".draft.meta")) continue
+            runCatching {
+                val props = Properties().apply { meta.inputStream().use { load(it) } }
+                val id = props.getProperty("id") ?: return@runCatching
+                if (!isDraftId(id) || meta.name != "$id.draft.meta") return@runCatching
+                val target = File(props.getProperty("targetPath") ?: return@runCatching)
+                val expectedSha = props.getProperty("expectedSha256") ?: return@runCatching
+                if (!io.isSymbolicLink(target) && io.isFile(target) && io.computeSha256(target) == expectedSha) {
+                    val parent = target.parentFile ?: return@runCatching
+                    val stagingCleaned = cleanVerifiedArtifact(parent, props.getProperty("stagingName"), ".sfm_doc_tmp_", expectedSha)
+                    val backupCleaned = cleanVerifiedArtifact(parent, props.getProperty("backupName"), ".sfm_doc_bak_", props.getProperty("backupSha256"))
+                    if (stagingCleaned && backupCleaned) removeRecoveryDraft(id)
+                }
+            }
+        }
+        listDraftSnapshots()
+    }
+
+    private fun isDraftId(id: String): Boolean = runCatching { UUID.fromString(id).toString() == id }.getOrDefault(false)
+
+    private fun cleanVerifiedArtifact(parent: File, name: String?, prefix: String, digest: String?): Boolean {
+        if (name == null) return true
+        if (!name.startsWith(prefix) || File(name).name != name || digest == null) return false
+        val file = File(parent, name)
+        if (io.isSymbolicLink(file)) return false
+        return !io.exists(file) || (io.isFile(file) && io.computeSha256(file) == digest && io.delete(file))
     }
 
     fun clearDraft(targetFile: File) {
@@ -393,7 +416,7 @@ class DocumentTransactionSaver(
             if (!loaded) continue
             if (props.getProperty("targetPath") == targetPath) {
                 val id = props.getProperty("id")
-                if (!id.isNullOrBlank()) {
+                if (id != null && isDraftId(id) && meta.name == "$id.draft.meta") {
                     File(dir, "$id.draft.bin").delete()
                 }
                 meta.delete()
@@ -414,22 +437,39 @@ class DocumentTransactionSaver(
         }
     }
 
+    private fun detectConflict(target: File, expected: DocumentFileBaseline): DocumentSaveResult? {
+        if (!expected.exists) {
+            return if (io.exists(target) || io.isSymbolicLink(target)) {
+                DocumentSaveResult.DestinationExists(target)
+            } else null
+        }
+        val exists = io.exists(target)
+        if (exists && !io.isSymbolicLink(target) && io.isFile(target) && expected.sha256 != null &&
+            runCatching { io.computeSha256(target) }.getOrNull() == expected.sha256
+        ) return null
+        return DocumentSaveResult.ExternalConflict(
+            currentModifiedMillis = if (exists) io.lastModified(target) else 0L,
+            currentSizeBytes = if (exists) io.length(target) else 0L,
+            deletedExternally = !exists,
+        )
+    }
+
     private fun replaceTargetFromStaging(staging: File, target: File): Boolean {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O || android.os.Build.VERSION.SDK_INT == 0) {
-            val moved = runCatching {
+            return runCatching {
                 Files.move(
                     staging.toPath(),
                     target.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
                     StandardCopyOption.REPLACE_EXISTING,
                 )
                 true
             }.getOrDefault(false)
-            if (moved) return true
         }
-        if (target.exists() && !target.delete()) {
-            return false
-        }
-        return io.renameTo(staging, target)
+        return runCatching {
+            android.system.Os.rename(staging.absolutePath, target.absolutePath)
+            true
+        }.getOrDefault(false)
     }
 
     private fun allocateUniqueTempFile(parent: File, prefix: String): File? {
@@ -442,17 +482,31 @@ class DocumentTransactionSaver(
         return null
     }
 
-    private fun saveRecoveryDraft(draftId: String, target: File, staging: File): Boolean {
+    private fun saveRecoveryDraft(
+        draftId: String,
+        target: File,
+        staging: File,
+        expectedSha: String,
+        backup: File?,
+        backupSha: String?,
+    ): Boolean {
         val dir = draftDir ?: return false
         return runCatching {
             if (!dir.exists()) dir.mkdirs()
             val payloadFile = File(dir, "$draftId.draft.bin")
             val metaFile = File(dir, "$draftId.draft.meta")
             copyVerified(staging, payloadFile)
+            if (io.computeSha256(payloadFile) != expectedSha) return false
             val props = Properties().apply {
                 setProperty("id", draftId)
                 setProperty("targetPath", target.absolutePath)
                 setProperty("savedAtMillis", System.currentTimeMillis().toString())
+                setProperty("expectedSha256", expectedSha)
+                setProperty("stagingName", staging.name)
+                if (backup != null && backupSha != null) {
+                    setProperty("backupName", backup.name)
+                    setProperty("backupSha256", backupSha)
+                }
             }
             io.openOutputStream(metaFile, syncOnClose = true).use { out ->
                 props.store(out, null)

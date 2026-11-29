@@ -1,10 +1,12 @@
 package com.example.docs
 
 import org.w3c.dom.Document
+import org.w3c.dom.Node
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import javax.xml.XMLConstants
@@ -44,7 +46,12 @@ object OoxmlSecurity {
         val factory = DocumentBuilderFactory.newInstance().apply {
             isNamespaceAware = true
             isValidating = false
-            isXIncludeAware = false
+            val expandsXIncludes = try {
+                isXIncludeAware
+            } catch (_: UnsupportedOperationException) {
+                false
+            }
+            if (expandsXIncludes) isXIncludeAware = false
             isExpandEntityReferences = false
             runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
             runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
@@ -65,21 +72,48 @@ object OoxmlSecurity {
         if (containsUnsafeDtdOrEntityDeclaration(bytes)) {
             throw IOException("XML DOCTYPE and ENTITY declarations are forbidden")
         }
-        return ByteArrayInputStream(bytes).use { stream ->
+        val document = ByteArrayInputStream(bytes).use { stream ->
             newSecureDocumentBuilder().parse(stream)
         }
+        var node: Node = document
+        var depth = 0
+        while (true) {
+            val child = node.firstChild
+            if (child != null) {
+                if (++depth > 128) throw IOException("XML nesting exceeds safe limit")
+                node = child
+                continue
+            }
+            while (node !== document && node.nextSibling == null) {
+                node = node.parentNode
+                depth--
+            }
+            if (node === document) break
+            node = node.nextSibling
+        }
+        return document
     }
 
     private fun containsUnsafeDtdOrEntityDeclaration(bytes: ByteArray): Boolean {
-        val sampleLen = minOf(bytes.size, 8192)
-        // Inspect ASCII-folded characters (ignoring 0x00 bytes from UTF-16 encodings)
-        val sb = StringBuilder(sampleLen)
-        for (i in 0 until sampleLen) {
-            val b = bytes[i].toInt() and 0xFF
-            if (b != 0) sb.append(b.toChar().lowercaseChar())
+        // EBCDIC's XML autodetection signature is not ASCII-compatible.
+        if (bytes.size >= 4 && bytes[0] == 0x4c.toByte() && bytes[1] == 0x6f.toByte() &&
+            bytes[2] == 0xa7.toByte() && bytes[3] == 0x94.toByte()
+        ) return true
+        val declarations = arrayOf("<!DOCTYPE", "<!ENTITY")
+        val matched = IntArray(declarations.size)
+        for (byte in bytes) {
+            if (byte == 0.toByte()) continue
+            for (i in declarations.indices) {
+                val declaration = declarations[i]
+                matched[i] = when (byte.toInt().toChar()) {
+                    declaration[matched[i]] -> matched[i] + 1
+                    '<' -> 1
+                    else -> 0
+                }
+                if (matched[i] == declaration.length) return true
+            }
         }
-        val head = sb.toString()
-        return head.contains("<!doctype") || head.contains("<!entity")
+        return false
     }
 
     fun serializeXml(doc: Document): ByteArray {
@@ -103,7 +137,7 @@ object OoxmlSecurity {
         if (name.isBlank()) return false
         if (name.contains('\u0000')) return false
         val normalized = name.replace('\\', '/')
-        if (normalized.startsWith("/")) return false
+        if (normalized.startsWith("/") || normalized.getOrNull(1) == ':') return false
         val segments = normalized.split('/')
         if (segments.any { it == ".." || it == "." }) return false
         return true
@@ -122,6 +156,7 @@ object OoxmlSecurity {
         }
         val compressedSize = entry.compressedSize
         val baos = ByteArrayOutputStream()
+        val crc = CRC32()
         zip.getInputStream(entry).use { input ->
             val buf = ByteArray(16 * 1024)
             var totalRead = 0L
@@ -129,14 +164,16 @@ object OoxmlSecurity {
                 val read = input.read(buf)
                 if (read == -1) break
                 totalRead += read
-                if (totalRead > maxBytes) {
+                if (totalRead > maxBytes || totalRead > entry.size) {
                     throw IOException("Archive entry '${entry.name}' exceeded max decoded size")
                 }
                 if (compressedSize > 0L && totalRead > RATIO_CHECK_MIN_BYTES && (totalRead / compressedSize) > MAX_COMPRESSION_RATIO) {
                     throw IOException("Archive entry '${entry.name}' triggered compression ratio limit")
                 }
                 baos.write(buf, 0, read)
+                crc.update(buf, 0, read)
             }
+            if (totalRead != entry.size || crc.value != entry.crc) throw IOException("Invalid ZIP entry integrity")
         }
         return baos.toByteArray()
     }

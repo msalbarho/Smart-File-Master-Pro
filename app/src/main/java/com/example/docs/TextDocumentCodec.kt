@@ -105,7 +105,15 @@ object TextDocumentCodec {
                 )
             }
 
-            val rawBytes = file.readBytes()
+            val rawBytes = file.inputStream().use { input ->
+                val expected = ByteArray(totalBytes.toInt())
+                java.io.DataInputStream(input).readFully(expected)
+                if (input.read() != -1) throw java.io.IOException("File size changed while reading")
+                expected
+            }
+            if (DocumentTransactionSaver.sha256Hex(rawBytes) != baseline.sha256) {
+                throw java.io.IOException("File changed while reading")
+            }
             decodeForEditing(
                 rawBytes = rawBytes,
                 encodingChoice = encodingChoice,

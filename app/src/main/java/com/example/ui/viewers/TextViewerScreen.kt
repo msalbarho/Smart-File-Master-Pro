@@ -163,9 +163,10 @@ fun TextViewerScreen(
     var unmappablePrompt by remember { mutableStateOf<TextEncodeResult.UnmappableCharacters?>(null) }
 
     val isDirty = isEditMode && editorValue.text != originalNormalizedText
-    val canEditDocument = remember(document, currentFilePath) {
+    var editorPayloadAvailable by remember(currentFilePath) { mutableStateOf(false) }
+    val canEditDocument = remember(document, currentFilePath, editorPayloadAvailable) {
         val doc = document
-        doc != null &&
+        editorPayloadAvailable && doc != null &&
             doc.errorMessage == null &&
             !doc.looksBinary &&
             !doc.isTruncated &&
@@ -176,6 +177,7 @@ fun TextViewerScreen(
 
     LaunchedEffect(currentFilePath, encodingChoice, maxLoadBytes, reloadNonce) {
         isLoading = true
+        editorPayloadAvailable = false
         val loadedRead = withContext(Dispatchers.IO) {
             TextViewerUtils.loadTextBounded(file, encodingChoice, maxLoadBytes)
         }
@@ -185,6 +187,7 @@ fun TextViewerScreen(
                 TextDocumentCodec.loadForEditing(file, encodingChoice, saver)
             }
             baseline = editablePayload.baseline
+            editorPayloadAvailable = editablePayload.isEditable
             lineSeparator = editablePayload.lineSeparator
             originalNormalizedText = editablePayload.normalizedText
             if (!isEditMode || reloadNonce > 0) {
@@ -240,6 +243,7 @@ fun TextViewerScreen(
         afterSuccess: (() -> Unit)? = null,
     ) {
         val doc = document ?: return
+        val openedBaseline = baseline ?: return
         val targetCharset = if (forceUtf8) "UTF-8" else doc.detectedCharset
         val includeBom = if (forceUtf8) false else doc.hadBom
         scope.launch {
@@ -260,7 +264,7 @@ fun TextViewerScreen(
                 is TextEncodeResult.Success -> {
                     val result = saver.saveExisting(
                         targetFile = file,
-                        baseline = baseline ?: saver.captureBaseline(file),
+                        baseline = openedBaseline,
                         allowExternalConflictOverride = allowConflictOverride,
                         estimatedPayloadBytes = encoded.bytes.size.toLong(),
                         writePayload = { out -> out.write(encoded.bytes) },
