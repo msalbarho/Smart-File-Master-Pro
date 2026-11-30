@@ -5,8 +5,21 @@ import com.example.R
 import com.example.model.BatchOperationResult
 import com.example.model.OperationErrorCode
 import com.example.model.OperationStatus
+import com.example.model.OperationType
 
 object OperationMessageLocalizer {
+    fun progressLabel(context: Context, type: OperationType): String = context.getString(
+        when (type) {
+            OperationType.COPY -> R.string.ui_copying
+            OperationType.MOVE -> R.string.ui_moving
+            OperationType.DELETE -> R.string.ui_deleting
+            OperationType.RENAME -> R.string.ui_renaming
+            OperationType.CREATE_FOLDER -> R.string.ui_creating_folder
+            OperationType.CREATE_FILE -> R.string.ui_creating_file
+            OperationType.COMPRESS -> R.string.ui_compressing
+            OperationType.EXTRACT -> R.string.ui_extracting
+        }
+    )
 
     fun errorMessage(context: Context, code: OperationErrorCode, fallback: String = ""): String {
         val resId = when (code) {
@@ -60,22 +73,12 @@ object OperationMessageLocalizer {
             partial.copy(reason = msg)
         }
         val summary = when (result.status) {
-            OperationStatus.SUCCESS -> "تم ${result.operationType.labelAr} ${result.succeededPaths.size} عنصر بنجاح"
-            OperationStatus.SKIPPED -> "تم تخطي ${result.skippedPaths.size} عنصر"
+            OperationStatus.SUCCESS -> context.getString(R.string.op_status_success)
+            OperationStatus.SKIPPED -> context.getString(R.string.op_status_skipped)
             OperationStatus.CANCELLED -> context.getString(R.string.op_status_cancelled)
             OperationStatus.FAILED -> localizedFailures.firstOrNull()?.reason
                 ?: errorMessage(context, result.primaryErrorCode, context.getString(R.string.op_status_failed))
-            OperationStatus.PARTIAL -> buildString {
-                append(context.getString(R.string.op_status_partial))
-                append(": نجح ${result.succeededPaths.size}")
-                if (result.skippedPaths.isNotEmpty()) append(" • تخطي ${result.skippedPaths.size}")
-                if (localizedPartials.isNotEmpty()) {
-                    val label = if (result.operationType == com.example.model.OperationType.COPY) "غير مكتمل" else "محفوظ بالمصدر"
-                    append(" • $label ${localizedPartials.size}")
-                }
-                if (localizedFailures.isNotEmpty()) append(" • فشل ${localizedFailures.size}")
-                if (result.cancelledPaths.isNotEmpty()) append(" • ملغى ${result.cancelledPaths.size}")
-            }
+            OperationStatus.PARTIAL -> context.getString(R.string.op_status_partial)
         }
         return result.copy(
             failedItems = localizedFailures,

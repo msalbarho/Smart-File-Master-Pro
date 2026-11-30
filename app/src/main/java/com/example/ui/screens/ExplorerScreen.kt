@@ -347,7 +347,7 @@ private fun ClipboardActionBar(
             }
         }
         IconButton(onClick = onClear, modifier = Modifier.testTag("clear_clipboard_button")) {
-            Icon(Icons.Rounded.Close, contentDescription = "إلغاء", tint = appColors.textSecondary)
+            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_cancel), tint = appColors.textSecondary)
         }
     }
 }
@@ -548,7 +548,7 @@ private fun SinglePanePage(
                     if ((storageRoots.size > 1 || appsNavigation != null)) {
                         Icon(
                             imageVector = Icons.Rounded.ArrowDropDown,
-                            contentDescription = "تبديل وحدة التخزين",
+                            contentDescription = stringResource(R.string.ui_switch_storage),
                             tint = appColors.activeAccent,
                             modifier = Modifier.size(18.dp),
                         )
@@ -571,7 +571,7 @@ private fun SinglePanePage(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.Sort,
-                    contentDescription = "ترتيب اللوحة ${pane.id.name}",
+                    contentDescription = stringResource(R.string.ui_sort_pane, pane.id.name),
                     tint = appColors.textSecondary,
                     modifier = Modifier.size(19.dp),
                 )
@@ -1055,7 +1055,7 @@ private fun DualSinglePaneColumn(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.Sort,
-                    contentDescription = "ترتيب اللوحة ${pane.id.name}",
+                    contentDescription = stringResource(R.string.ui_sort_pane, pane.id.name),
                     tint = if (isActive) appColors.activeAccent else appColors.textSecondary,
                     modifier = Modifier.size(16.dp),
                 )
@@ -1299,7 +1299,7 @@ private fun SearchResultList(
     if (results.isEmpty()) {
         Box(modifier = modifier.fillMaxWidth().background(listBg), contentAlignment = Alignment.Center) {
             Text(
-                text = "لا توجد نتائج مطابقة",
+                text = stringResource(R.string.ui_no_matching_results),
                 fontFamily = NotoSansArabicFontFamily,
                 fontSize = 14.sp,
                 color = appColors.textSecondary,

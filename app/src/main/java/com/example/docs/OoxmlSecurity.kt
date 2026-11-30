@@ -1,5 +1,6 @@
 package com.example.docs
 
+import com.example.R
 import org.w3c.dom.Document
 import org.w3c.dom.Node
 import java.io.ByteArrayInputStream
@@ -178,16 +179,23 @@ object OoxmlSecurity {
         return baos.toByteArray()
     }
 
-    fun validateOoxmlPackageFile(file: File, expectedKind: OoxmlKind): OoxmlValidationResult {
+    fun validateOoxmlPackageFile(
+        file: File,
+        expectedKind: OoxmlKind,
+        messages: DocumentTransactionSaver? = null,
+    ): OoxmlValidationResult {
+        fun invalid(id: Int, fallback: String, vararg args: Any): OoxmlValidationResult.Invalid =
+            OoxmlValidationResult.Invalid(messages?.message(id, fallback, *args) ?: fallback)
+
         if (!file.exists() || !file.isFile) {
-            return OoxmlValidationResult.Invalid("الملف المؤقت غير موجود")
+            return invalid(R.string.engine_temporary_missing, "الملف المؤقت غير موجود")
         }
         val length = file.length()
         if (length <= 0L) {
-            return OoxmlValidationResult.Invalid("حزمة المستند فارغة")
+            return invalid(R.string.engine_package_empty, "حزمة المستند فارغة")
         }
         if (length > MAX_PACKAGE_BYTES) {
-            return OoxmlValidationResult.Invalid("حجم المستند يتجاوز الحد الآمن للمعالجة")
+            return invalid(R.string.engine_package_size, "حجم المستند يتجاوز الحد الآمن للمعالجة")
         }
 
         return runCatching {
@@ -200,32 +208,32 @@ object OoxmlSecurity {
                     val entry = entriesEnum.nextElement()
                     totalEntries++
                     if (totalEntries > MAX_ENTRY_COUNT) {
-                        return@use OoxmlValidationResult.Invalid("عدد مكونات الحزمة يتجاوز الحد المسموح")
+                        return@use invalid(R.string.engine_package_entries, "عدد مكونات الحزمة يتجاوز الحد المسموح")
                     }
                     if (!isSafeArchiveEntryName(entry.name)) {
-                        return@use OoxmlValidationResult.Invalid("مسار غير آمن داخل الحزمة: ${entry.name}")
+                        return@use invalid(R.string.engine_package_path, "مسار غير آمن داخل الحزمة: ${entry.name}", entry.name)
                     }
                     if (!seenEntries.add(entry.name)) {
-                        return@use OoxmlValidationResult.Invalid("عنصر مكرر داخل الحزمة: ${entry.name}")
+                        return@use invalid(R.string.engine_package_duplicate, "عنصر مكرر داخل الحزمة: ${entry.name}", entry.name)
                     }
                     if (entry.name.equals("EncryptedPackage", ignoreCase = true) ||
                         entry.name.equals("EncryptionInfo", ignoreCase = true)
                     ) {
-                        return@use OoxmlValidationResult.Invalid("المستند مشفر أو محمي بكلمة مرور")
+                        return@use invalid(R.string.engine_package_encrypted, "المستند مشفر أو محمي بكلمة مرور")
                     }
                     val reported = entry.size
                     if (reported > 0L) {
                         totalUncompressed += reported
                         if (totalUncompressed > MAX_TOTAL_UNCOMPRESSED_BYTES) {
-                            return@use OoxmlValidationResult.Invalid("الحجم غير المضغوط للحزمة يتجاوز الحد الآمن")
+                            return@use invalid(R.string.engine_package_expanded, "الحجم غير المضغوط للحزمة يتجاوز الحد الآمن")
                         }
                     }
                 }
 
                 val contentTypesEntry = zip.getEntry("[Content_Types].xml")
-                    ?: return@use OoxmlValidationResult.Invalid("ينقص الملف [Content_Types].xml")
+                    ?: return@use invalid(R.string.engine_package_content_types, "ينقص الملف [Content_Types].xml")
                 val rootRelsEntry = zip.getEntry("_rels/.rels")
-                    ?: return@use OoxmlValidationResult.Invalid("ينقص الملف _rels/.rels")
+                    ?: return@use invalid(R.string.engine_package_relationships, "ينقص الملف _rels/.rels")
 
                 parseXmlStrict(readEntryBytesBounded(zip, contentTypesEntry))
                 parseXmlStrict(readEntryBytesBounded(zip, rootRelsEntry))
@@ -233,27 +241,27 @@ object OoxmlSecurity {
                 when (expectedKind) {
                     OoxmlKind.DOCX -> {
                         val docEntry = zip.getEntry("word/document.xml")
-                            ?: return@use OoxmlValidationResult.Invalid("ينقص الملف الرئيسي word/document.xml")
+                            ?: return@use invalid(R.string.engine_package_word_xml, "ينقص الملف الرئيسي word/document.xml")
                         val docXml = parseXmlStrict(readEntryBytesBounded(zip, docEntry))
                         val bodyNodes = docXml.getElementsByTagNameNS("*", "body")
                         if (bodyNodes.length == 0 && docXml.getElementsByTagName("w:body").length == 0) {
-                            return@use OoxmlValidationResult.Invalid("بنية word/document.xml تفتقر إلى العنصر body")
+                            return@use invalid(R.string.engine_package_word_body, "بنية word/document.xml تفتقر إلى العنصر body")
                         }
                     }
                     OoxmlKind.XLSX -> {
                         val wbEntry = zip.getEntry("xl/workbook.xml")
-                            ?: return@use OoxmlValidationResult.Invalid("ينقص الملف الرئيسي xl/workbook.xml")
+                            ?: return@use invalid(R.string.engine_package_workbook_xml, "ينقص الملف الرئيسي xl/workbook.xml")
                         val wbXml = parseXmlStrict(readEntryBytesBounded(zip, wbEntry))
                         val sheets = wbXml.getElementsByTagNameNS("*", "sheet")
                         if (sheets.length == 0 && wbXml.getElementsByTagName("sheet").length == 0) {
-                            return@use OoxmlValidationResult.Invalid("المصنف لا يحتوي على أي ورقة عمل صالحة")
+                            return@use invalid(R.string.engine_package_sheets, "المصنف لا يحتوي على أي ورقة عمل صالحة")
                         }
                         val wbRels = zip.getEntry("xl/_rels/workbook.xml.rels")
-                            ?: return@use OoxmlValidationResult.Invalid("ينقص ملف علاقات المصنف xl/_rels/workbook.xml.rels")
+                            ?: return@use invalid(R.string.engine_package_workbook_rels, "ينقص ملف علاقات المصنف xl/_rels/workbook.xml.rels")
                         parseXmlStrict(readEntryBytesBounded(zip, wbRels))
                         val sheet1 = zip.entries().toList().firstOrNull {
                             it.name.startsWith("xl/worksheets/") && it.name.endsWith(".xml")
-                        } ?: return@use OoxmlValidationResult.Invalid("لا توجد أوراق عمل XML صالحة داخل xl/worksheets/")
+                        } ?: return@use invalid(R.string.engine_package_sheet_xml, "لا توجد أوراق عمل XML صالحة داخل xl/worksheets/")
                         parseXmlStrict(readEntryBytesBounded(zip, sheet1))
                     }
                 }
@@ -261,7 +269,7 @@ object OoxmlSecurity {
                 OoxmlValidationResult.Valid
             }
         }.getOrElse { err ->
-            OoxmlValidationResult.Invalid(err.message ?: "ملف OOXML تالف أو غير صالح")
+            invalid(R.string.engine_package_invalid, err.message ?: "ملف OOXML تالف أو غير صالح")
         }
     }
 }

@@ -68,9 +68,8 @@ class LocalFileIoAdapter : FileIoAdapter {
             runCatching { Files.isSymbolicLink(file.toPath()) }.getOrDefault(false)
         } else {
             runCatching {
-                val canonParent = file.parentFile?.canonicalFile ?: return@runCatching false
-                val fileInCanonDir = File(canonParent, file.name)
-                fileInCanonDir.canonicalFile != fileInCanonDir.absoluteFile
+                val mode = Os.lstat(file.path).st_mode
+                (mode and OsConstants.S_IFMT) == OsConstants.S_IFLNK
             }.getOrDefault(false)
         }
     }

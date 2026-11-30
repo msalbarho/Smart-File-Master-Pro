@@ -282,7 +282,7 @@ fun ImageViewerScreen(
                                 modifier = Modifier.size(56.dp),
                             )
                             Text(
-                                text = "تعذر عرض الصورة داخلياً أو الصيغة غير مدعومة (${pageFile.extension.uppercase(Locale.ROOT).ifBlank { "FILE" }})",
+                                text = stringResource(R.string.ui_image_view_error, pageFile.extension.uppercase(Locale.ROOT).ifBlank { "FILE" }),
                                 fontFamily = NotoSansArabicFontFamily,
                                 fontSize = 14.sp,
                                 color = Color.White,
@@ -446,7 +446,7 @@ fun ImageViewerScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = { showInfoDialog = true }) {
-                        Icon(Icons.Rounded.Info, contentDescription = "معلومات")
+                        Icon(Icons.Rounded.Info, contentDescription = stringResource(R.string.ui_information))
                     }
                     IconButton(
                         onClick = { rotationDegrees = (rotationDegrees + 90f) % 360f },
@@ -479,23 +479,23 @@ fun ImageViewerScreen(
             onDismissRequest = { showInfoDialog = false },
             containerColor = appColors.listSurface,
             title = {
-                Text("معلومات الصورة", fontFamily = NotoSansArabicFontFamily, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.ui_image_information), fontFamily = NotoSansArabicFontFamily, fontWeight = FontWeight.SemiBold)
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("الاسم: ${currentFile.name}", fontFamily = RobotoFontFamily, fontSize = 13.sp)
-                    Text("الأبعاد: ${currentMetadata.dimensionsText}", fontFamily = NotoSansArabicFontFamily, fontSize = 13.sp)
+                    Text(stringResource(R.string.ui_detail_value, stringResource(R.string.ui_name), currentFile.name), fontFamily = RobotoFontFamily, fontSize = 13.sp)
+                    Text(stringResource(R.string.ui_image_dimensions, currentMetadata.dimensionsText), fontFamily = NotoSansArabicFontFamily, fontSize = 13.sp)
                     if (currentMetadata.orientationLabel.isNotBlank()) {
-                        Text("اتجاه EXIF: ${currentMetadata.orientationLabel}", fontFamily = NotoSansArabicFontFamily, fontSize = 13.sp)
+                        Text(stringResource(R.string.ui_exif_orientation, currentMetadata.orientationLabel), fontFamily = NotoSansArabicFontFamily, fontSize = 13.sp)
                     }
-                    Text("الحجم: ${FileFormatters.formatSize(currentMetadata.sizeBytes)}", fontFamily = NotoSansArabicFontFamily, fontSize = 13.sp)
-                    Text("تاريخ التعديل: ${FileFormatters.formatDate(currentMetadata.lastModified)}", fontFamily = NotoSansArabicFontFamily, fontSize = 13.sp)
-                    Text("المسار: ${currentFile.absolutePath}", fontFamily = RobotoFontFamily, fontSize = 12.sp, color = appColors.textSecondary)
+                    Text(stringResource(R.string.ui_detail_value, stringResource(R.string.ui_size), FileFormatters.formatSize(currentMetadata.sizeBytes)), fontFamily = NotoSansArabicFontFamily, fontSize = 13.sp)
+                    Text(stringResource(R.string.ui_detail_value, stringResource(R.string.ui_last_modified), FileFormatters.formatDate(currentMetadata.lastModified)), fontFamily = NotoSansArabicFontFamily, fontSize = 13.sp)
+                    Text(stringResource(R.string.ui_detail_value, stringResource(R.string.ui_path), currentFile.absolutePath), fontFamily = RobotoFontFamily, fontSize = 12.sp, color = appColors.textSecondary)
                 }
             },
             confirmButton = {
                 TextButton(onClick = { showInfoDialog = false }) {
-                    Text("إغلاق", fontFamily = NotoSansArabicFontFamily)
+                    Text(stringResource(R.string.ui_close), fontFamily = NotoSansArabicFontFamily)
                 }
             },
         )

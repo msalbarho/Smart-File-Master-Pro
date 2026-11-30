@@ -1,5 +1,6 @@
 package com.example.docs
 
+import com.example.R
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 import org.w3c.dom.Node
@@ -52,6 +53,7 @@ data class XlsxWorkbookModel(
     val readOnlyReason: String?,
     val warnings: List<String>,
     val baseline: DocumentFileBaseline,
+    val hasUnsupportedFormulas: Boolean = false,
 )
 
 /**
@@ -124,10 +126,10 @@ object XlsxDocumentEngine {
         saver: DocumentTransactionSaver = DocumentTransactionSaver(),
     ): Result<XlsxWorkbookModel> = runCatching {
         if (!file.exists() || !file.isFile) {
-            throw IOException("ملف جدول البيانات غير موجود")
+            throw IOException(saver.message(R.string.engine_xlsx_missing, "ملف جدول البيانات غير موجود"))
         }
         val baseline = saver.captureBaseline(file)
-        when (val validation = OoxmlSecurity.validateOoxmlPackageFile(file, OoxmlKind.XLSX)) {
+        when (val validation = OoxmlSecurity.validateOoxmlPackageFile(file, OoxmlKind.XLSX, saver)) {
             is OoxmlValidationResult.Invalid -> throw IOException(validation.reason)
             OoxmlValidationResult.Valid -> Unit
         }
@@ -135,7 +137,7 @@ object XlsxDocumentEngine {
         ZipFile(file).use { zip ->
             val entryNames = zip.entries().asSequence().map { it.name }.toSet()
             val wbEntry = zip.getEntry("xl/workbook.xml")
-                ?: throw IOException("المصنف لا يحتوي على xl/workbook.xml")
+                ?: throw IOException(saver.message(R.string.engine_xlsx_workbook, "المصنف لا يحتوي على xl/workbook.xml"))
             val wbXml = OoxmlSecurity.parseXmlStrict(OoxmlSecurity.readEntryBytesBounded(zip, wbEntry))
             val rels = loadWorkbookRels(zip)
             val sharedStrings = loadSharedStrings(zip)
@@ -145,19 +147,20 @@ object XlsxDocumentEngine {
             val readOnlyReasons = mutableListOf<String>()
 
             if (entryNames.any { it.endsWith("vbaProject.bin", ignoreCase = true) }) {
-                readOnlyReasons.add("يحتوي المصنف على وحدات ماكرو (.bin)؛ التحرير معطل لحماية الماكرو")
+                readOnlyReasons.add(saver.message(R.string.engine_xlsx_macro, "يحتوي المصنف على وحدات ماكرو (.bin)؛ التحرير معطل لحماية الماكرو"))
             }
             if (entryNames.any { it.contains("activeX/", ignoreCase = true) }) {
-                readOnlyReasons.add("يحتوي المصنف على عناصر ActiveX محفوظة للقراءة فقط دون تنفيذ")
+                readOnlyReasons.add(saver.message(R.string.engine_xlsx_activex, "يحتوي المصنف على عناصر ActiveX محفوظة للقراءة فقط دون تنفيذ"))
             }
             if (entryNames.any { it.contains("embeddings/", ignoreCase = true) }) {
-                warnings.add("يحتوي المصنف على كائنات مضمنة غير قابلة للتنفيذ ومحفوظة دون تغيير")
+                warnings.add(saver.message(R.string.engine_xlsx_embedded, "يحتوي المصنف على كائنات مضمنة غير قابلة للتنفيذ ومحفوظة دون تغيير"))
             }
             if (!file.canWrite()) {
-                readOnlyReasons.add("الملف للقراءة فقط أو لا تتوفر صلاحية الكتابة")
+                readOnlyReasons.add(saver.message(R.string.engine_file_read_only, "الملف للقراءة فقط أو لا تتوفر صلاحية الكتابة"))
             }
 
             val sheets = mutableListOf<XlsxSheet>()
+            var hasUnsupportedFormulas = false
             val sheetNodes = wbXml.getElementsByTagNameNS("*", "sheet")
             for (i in 0 until sheetNodes.length) {
                 val sheetEl = sheetNodes.item(i) as? Element ?: continue
@@ -166,33 +169,36 @@ object XlsxDocumentEngine {
                 val target = rels[rId] ?: continue
                 val sheetPath = normalizeXlPath(target)
                 val sheetEntry = zip.getEntry(sheetPath) ?: continue
+                val sheetXml = OoxmlSecurity.parseXmlStrict(OoxmlSecurity.readEntryBytesBounded(zip, sheetEntry))
+                if (containsUnsupportedFormulas(sheetXml)) hasUnsupportedFormulas = true
                 val parsed = parseWorksheet(
                     sheetName = name,
                     entryPath = sheetPath,
-                    xml = OoxmlSecurity.parseXmlStrict(OoxmlSecurity.readEntryBytesBounded(zip, sheetEntry)),
+                    xml = sheetXml,
                     sharedStrings = sharedStrings,
                     dateStyleIndices = dateStyleIndices,
                 )
                 if (parsed.second) {
-                    warnings.add("تم تحديد المعاينة للورقة \"$name\" ضمن الحدود الآمنة للعرض")
+                    warnings.add(saver.message(R.string.engine_xlsx_preview, "تم تحديد المعاينة للورقة \"$name\" ضمن الحدود الآمنة للعرض", name))
                 }
                 if (parsed.first.mergedRanges.isNotEmpty()) {
-                    warnings.add("توجد خلايا مدمجة في \"$name\"؛ سيتم الحفاظ عليها عند التعديل")
+                    warnings.add(saver.message(R.string.engine_xlsx_merged, "توجد خلايا مدمجة في \"$name\"؛ سيتم الحفاظ عليها عند التعديل", name))
                 }
                 sheets.add(parsed.first)
             }
 
             if (sheets.isEmpty()) {
-                throw IOException("لم يتم العثور على أوراق عمل صالحة داخل المصنف")
+                throw IOException(saver.message(R.string.engine_xlsx_no_sheets, "لم يتم العثور على أوراق عمل صالحة داخل المصنف"))
             }
 
             XlsxWorkbookModel(
                 filePath = file.absolutePath,
                 sheets = sheets,
-                isEditable = readOnlyReasons.isEmpty(),
+                isEditable = readOnlyReasons.isEmpty() && !hasUnsupportedFormulas,
                 readOnlyReason = readOnlyReasons.firstOrNull(),
                 warnings = warnings.distinct(),
                 baseline = baseline,
+                hasUnsupportedFormulas = hasUnsupportedFormulas,
             )
         }
     }
@@ -214,7 +220,7 @@ object XlsxDocumentEngine {
                 out.write(bytes)
             },
             validator = { temp ->
-                when (val res = OoxmlSecurity.validateOoxmlPackageFile(temp, OoxmlKind.XLSX)) {
+                when (val res = OoxmlSecurity.validateOoxmlPackageFile(temp, OoxmlKind.XLSX, saver)) {
                     OoxmlValidationResult.Valid -> Result.success(Unit)
                     is OoxmlValidationResult.Invalid -> Result.failure(IOException(res.reason))
                 }
@@ -238,7 +244,7 @@ object XlsxDocumentEngine {
                 out.write(bytes)
             },
             validator = { temp ->
-                when (val res = OoxmlSecurity.validateOoxmlPackageFile(temp, OoxmlKind.XLSX)) {
+                when (val res = OoxmlSecurity.validateOoxmlPackageFile(temp, OoxmlKind.XLSX, saver)) {
                     OoxmlValidationResult.Valid -> Result.success(Unit)
                     is OoxmlValidationResult.Invalid -> Result.failure(IOException(res.reason))
                 }
@@ -257,7 +263,7 @@ object XlsxDocumentEngine {
             fileName = fileName,
             writePayload = { out -> out.write(buildFreshXlsxBytes(sheetName)) },
             validator = { temp ->
-                when (val res = OoxmlSecurity.validateOoxmlPackageFile(temp, OoxmlKind.XLSX)) {
+                when (val res = OoxmlSecurity.validateOoxmlPackageFile(temp, OoxmlKind.XLSX, saver)) {
                     OoxmlValidationResult.Valid -> Result.success(Unit)
                     is OoxmlValidationResult.Invalid -> Result.failure(IOException(res.reason))
                 }
@@ -293,6 +299,9 @@ object XlsxDocumentEngine {
                 if (edits.isEmpty()) continue
                 val entry = zip.getEntry(sheetPath) ?: continue
                 val doc = OoxmlSecurity.parseXmlStrict(OoxmlSecurity.readEntryBytesBounded(zip, entry))
+                if (containsUnsupportedFormulas(doc)) {
+                    throw IOException("Cannot edit a worksheet containing grouped formulas")
+                }
                 applyCellEditsToSheetXml(doc, edits)
                 updatedEntries[sheetPath] = OoxmlSecurity.serializeXml(doc)
             }
@@ -465,9 +474,9 @@ object XlsxDocumentEngine {
                 val rawV = vEl?.textContent ?: ""
 
                 val (display, raw, type) = when {
-                    formula != null -> {
+                    fEl != null -> {
                         val cached = resolveNonFormulaValue(tAttr, rawV, isEl, sharedStrings, styleIdx, dateStyleIndices)
-                        Triple(cached.first.ifEmpty { formula }, formula, XlsxCellType.FORMULA)
+                        Triple(cached.first.ifEmpty { formula.orEmpty() }, formula.orEmpty(), XlsxCellType.FORMULA)
                     }
                     tAttr == "s" -> {
                         val idx = rawV.trim().toIntOrNull()
@@ -527,6 +536,16 @@ object XlsxDocumentEngine {
             colCount = maxOf(maxCol, 8),
             mergedRanges = mergedRanges,
         ) to wasBounded
+    }
+
+    private fun containsUnsupportedFormulas(sheet: Document): Boolean {
+        val formulas = sheet.getElementsByTagNameNS("*", "f")
+        for (index in 0 until formulas.length) {
+            val formula = formulas.item(index) as? Element ?: continue
+            val type = formula.getAttribute("t")
+            if ((type.isNotEmpty() && type != "normal") || formula.textContent.isNullOrBlank()) return true
+        }
+        return false
     }
 
     private fun resolveNonFormulaValue(

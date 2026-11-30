@@ -1,5 +1,7 @@
 package com.example.data
 
+import com.example.util.AppLanguage
+
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -33,10 +35,11 @@ class FileRepository(
     private val context: Context,
     val engine: FileOperationsEngine = FileOperationsEngine(
         journalStore = FileTransactionJournalStore(File(context.filesDir, "sfm_journal")),
+        messageContext = context,
     ),
-    val recycleBinManager: RecycleBinManager = RecycleBinManager(),
+    val recycleBinManager: RecycleBinManager = RecycleBinManager(messageContext = context),
 ) {
-    private val archiveManager = ArchiveManager()
+    private val archiveManager = ArchiveManager(messageContext = context)
 
     suspend fun recoverInterruptedTransactions(): RecoveryReport =
         engine.recoverInterruptedTransactions()
@@ -58,6 +61,7 @@ class FileRepository(
     }
 
     suspend fun getStorageRoots(): List<StorageRoot> = withContext(Dispatchers.IO) {
+        val localized = AppLanguage.localizedContext(context)
         val roots = mutableListOf<StorageRoot>()
         val seenPaths = mutableSetOf<String>()
 
@@ -67,7 +71,7 @@ class FileRepository(
             roots.add(
                 StorageRoot(
                     id = "internal",
-                    title = context.getString(com.example.R.string.internal_storage),
+                    title = localized.getString(com.example.R.string.internal_storage),
                     path = primary.absolutePath,
                     isAccessible = primary.isDirectory && primary.canRead(),
                     isReadOnly = !primary.canWrite(),
@@ -89,7 +93,7 @@ class FileRepository(
                         vol.state == Environment.MEDIA_MOUNTED_READ_ONLY
                     val (total, avail) = if (mounted) readStatFs(dir.absolutePath) else 0L to 0L
                     // The system description is the only public label identifying the medium.
-                    val label = vol.getDescription(context)
+                    val label = vol.getDescription(localized)
                     roots.add(
                         StorageRoot(
                             id = "vol_${dir.name}",
@@ -113,7 +117,7 @@ class FileRepository(
                         roots.add(
                             StorageRoot(
                                 id = "sd_$idx",
-                                title = context.getString(com.example.R.string.device_storage_removable),
+                                title = localized.getString(com.example.R.string.device_storage_removable),
                                 isAccessible = volumeRoot.canRead(),
                                 isReadOnly = !volumeRoot.canWrite(),
                                 path = volumeRoot.absolutePath,
@@ -134,7 +138,7 @@ class FileRepository(
             roots.add(
                 StorageRoot(
                     id = "app_workspace",
-                    title = "مساحة التطبيق",
+                    title = localized.getString(com.example.R.string.ui_app_workspace),
                     path = appWorkspace.absolutePath,
                     totalBytes = total,
                     availableBytes = avail,

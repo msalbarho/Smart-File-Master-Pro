@@ -1,5 +1,9 @@
 package com.example.viewmodel
 
+import androidx.annotation.StringRes
+import com.example.R
+import com.example.util.AppLanguage
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -50,9 +54,12 @@ class StorageAnalyzerViewModel @JvmOverloads constructor(
     application: Application,
     private val fileRepository: FileRepository = FileRepository(application),
     private val storageAnalyzer: StorageAnalyzer = StorageAnalyzer(recycleBinManager = fileRepository.recycleBinManager),
-    private val duplicateFinder: DuplicateFinder = DuplicateFinder(),
+    private val duplicateFinder: DuplicateFinder = DuplicateFinder(messageContext = application),
     private val recycleBinManager: RecycleBinManager = fileRepository.recycleBinManager,
 ) : AndroidViewModel(application) {
+    private fun appString(@StringRes id: Int, vararg args: Any): String =
+        AppLanguage.localizedContext(getApplication()).getString(id, *args)
+
 
     private val _currentSubScreen = MutableStateFlow(AnalyzerSubScreen.OVERVIEW)
     val currentSubScreen: StateFlow<AnalyzerSubScreen> = _currentSubScreen.asStateFlow()
@@ -195,7 +202,7 @@ class StorageAnalyzerViewModel @JvmOverloads constructor(
     fun startDuplicateScan() {
         val targetVolumes = _volumes.value.filter { it.isAccessible }
         if (targetVolumes.isEmpty()) {
-            _statusMessages.tryEmit("لا توجد وحدات تخزين متاحة للفحص")
+            _statusMessages.tryEmit(appString(R.string.ui_no_scan_storage))
             return
         }
         duplicateScanJob?.cancel()
@@ -256,7 +263,7 @@ class StorageAnalyzerViewModel @JvmOverloads constructor(
             val validation = duplicateFinder.revalidateBeforeDeletion(selected, groups)
             if (validation.skippedChangedOrMissing.isNotEmpty()) {
                 _statusMessages.tryEmit(
-                    "تم تخطي ${validation.skippedChangedOrMissing.size} ملف لتغيّره بعد الفحص أو لضمان بقاء نسخة"
+                    appString(R.string.ui_duplicate_skip, validation.skippedChangedOrMissing.size)
                 )
             }
             val pathsToTrash = validation.validToDelete.map { it.path }
@@ -266,7 +273,7 @@ class StorageAnalyzerViewModel @JvmOverloads constructor(
             }
             val moveResult = recycleBinManager.moveToTrash(pathsToTrash, _volumes.value)
             if (moveResult.succeededPaths.isNotEmpty()) {
-                _statusMessages.tryEmit("تم نقل ${moveResult.succeededPaths.size} نسخة مكررة إلى سلة المحذوفات")
+                _statusMessages.tryEmit(appString(R.string.ui_trash_duplicate_count, moveResult.succeededPaths.size))
                 _selectedDuplicatePaths.value = emptySet()
                 refreshTrashEntries()
                 startDuplicateScan()
@@ -329,7 +336,7 @@ class StorageAnalyzerViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             val moveResult = recycleBinManager.moveToTrash(selected, _volumes.value)
             if (moveResult.succeededPaths.isNotEmpty()) {
-                _statusMessages.tryEmit("تم نقل ${moveResult.succeededPaths.size} ملف كبير إلى سلة المحذوفات")
+                _statusMessages.tryEmit(appString(R.string.ui_trash_large_count, moveResult.succeededPaths.size))
                 _selectedLargeFilePaths.value = emptySet()
                 refreshTrashEntries()
                 startStorageAnalysis()
@@ -437,10 +444,10 @@ class StorageAnalyzerViewModel @JvmOverloads constructor(
                 },
             )
             if (outcome.restoredEntries.isNotEmpty()) {
-                _statusMessages.tryEmit("تمت استعادة ${outcome.restoredEntries.size} عنصر")
+                _statusMessages.tryEmit(appString(R.string.ui_restored_item_count, outcome.restoredEntries.size))
             }
             if (outcome.skippedEntries.isNotEmpty()) {
-                _statusMessages.tryEmit("تم تخطي ${outcome.skippedEntries.size} عنصر بسبب وجود تعارض")
+                _statusMessages.tryEmit(appString(R.string.ui_skipped_conflicts, outcome.skippedEntries.size))
             }
             if (outcome.failedItems.isNotEmpty()) {
                 _statusMessages.tryEmit(outcome.failedItems.first().reason)
@@ -463,7 +470,7 @@ class StorageAnalyzerViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             val (count, failures) = recycleBinManager.permanentlyDeleteEntries(targets, confirmedByUser = true)
             if (count > 0) {
-                _statusMessages.tryEmit("تم الحذف النهائي لـ $count عنصر")
+                _statusMessages.tryEmit(appString(R.string.ui_permanently_deleted_count, count))
             }
             if (failures.isNotEmpty()) {
                 _statusMessages.tryEmit(failures.first().reason)
@@ -479,9 +486,9 @@ class StorageAnalyzerViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             val (count, failures) = recycleBinManager.emptyTrash(_volumes.value, confirmedByUser = true)
             if (count > 0) {
-                _statusMessages.tryEmit("تم تفريغ سلة المحذوفات ($count عنصر)")
+                _statusMessages.tryEmit(appString(R.string.ui_trash_emptied, count))
             } else if (failures.isEmpty()) {
-                _statusMessages.tryEmit("سلة المحذوفات فارغة بالفعل")
+                _statusMessages.tryEmit(appString(R.string.ui_trash_already_empty))
             }
             if (failures.isNotEmpty()) {
                 _statusMessages.tryEmit(failures.first().reason)
@@ -504,7 +511,7 @@ class StorageAnalyzerViewModel @JvmOverloads constructor(
             val protectedRoots = _volumes.value.map { it.path }.toSet()
             val result = fileRepository.deleteItems(paths, protectedRoots)
             if (result.succeededPaths.isNotEmpty()) {
-                _statusMessages.tryEmit("تم حذف ${result.succeededPaths.size} عنصر نهائياً")
+                _statusMessages.tryEmit(appString(R.string.ui_permanently_deleted_count, result.succeededPaths.size))
                 startStorageAnalysis()
             }
         }

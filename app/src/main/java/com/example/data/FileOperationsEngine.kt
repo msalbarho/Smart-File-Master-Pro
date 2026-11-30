@@ -1,5 +1,9 @@
 package com.example.data
 
+import android.content.Context
+import com.example.util.AppLanguage
+import com.example.util.OperationMessageLocalizer
+
 import com.example.model.BatchOperationResult
 import com.example.model.ConflictDecision
 import com.example.model.ConflictPromptState
@@ -44,6 +48,7 @@ class FileOperationsEngine(
     private val verifyChecksums: Boolean = true,
     private val journalStore: TransactionJournalStore? = null,
     private val onTransactionStage: ((JournalStage, ReplacementTransaction) -> Unit)? = null,
+    private val messageContext: Context? = null,
 ) {
     private val operationMutex = Mutex()
     private val activePathsLock = Any()
@@ -151,11 +156,15 @@ class FileOperationsEngine(
      * backup or unresolved journal record.
      */
     suspend fun recoverInterruptedTransactions(): RecoveryReport = withContext(Dispatchers.IO) {
+        val localized = messageContext?.let { AppLanguage.localizedContext(it) }
+        fun recoveryMessage(code: OperationErrorCode, detail: String = ""): String =
+            localized?.let { OperationMessageLocalizer.errorMessage(it, code, detail) }
+                ?: defaultFallbackText(code, detail)
         val store = journalStore ?: return@withContext RecoveryReport()
         val loadResult = store.loadPending()
         val corruptedPaths = loadResult.corruptedRecords.map { it.filePath }
         val errors = loadResult.corruptedRecords
-            .map { defaultFallbackText(OperationErrorCode.JOURNAL_FAILURE, it.reason) }
+            .map { recoveryMessage(OperationErrorCode.JOURNAL_FAILURE, it.reason) }
             .toMutableList()
 
         if (loadResult.transactions.isEmpty() && corruptedPaths.isEmpty()) {
@@ -178,7 +187,7 @@ class FileOperationsEngine(
             val lockedKeys = acquirePathLockStrict(txPaths)
             if (lockedKeys == null) {
                 pendingUnresolved++
-                errors.add(defaultFallbackText(OperationErrorCode.BUSY_OPERATION))
+                errors.add(recoveryMessage(OperationErrorCode.BUSY_OPERATION))
                 continue
             }
             try {
@@ -224,17 +233,17 @@ class FileOperationsEngine(
                                         restored++
                                     } else {
                                         pendingUnresolved++
-                                        errors.add(defaultFallbackText(OperationErrorCode.JOURNAL_FAILURE))
+                                        errors.add(recoveryMessage(OperationErrorCode.JOURNAL_FAILURE))
                                     }
                                 } else {
                                     ambiguousBackups.add(tx.backupPath)
                                     pendingUnresolved++
-                                    errors.add(defaultFallbackText(OperationErrorCode.BACKUP_RESTORE_FAILED))
+                                    errors.add(recoveryMessage(OperationErrorCode.BACKUP_RESTORE_FAILED))
                                 }
                             } else {
                                 ambiguousBackups.add(tx.backupPath)
                                 pendingUnresolved++
-                                errors.add(defaultFallbackText(OperationErrorCode.BACKUP_RESTORE_FAILED))
+                                errors.add(recoveryMessage(OperationErrorCode.BACKUP_RESTORE_FAILED))
                             }
                         }
 
@@ -253,19 +262,19 @@ class FileOperationsEngine(
                                         finalized++
                                     } else {
                                         pendingUnresolved++
-                                        errors.add(defaultFallbackText(OperationErrorCode.JOURNAL_FAILURE))
+                                        errors.add(recoveryMessage(OperationErrorCode.JOURNAL_FAILURE))
                                     }
                                 } else {
                                     ambiguousBackups.add(tx.backupPath)
                                     pendingUnresolved++
-                                    errors.add(defaultFallbackText(OperationErrorCode.DELETE_FAILED))
+                                    errors.add(recoveryMessage(OperationErrorCode.DELETE_FAILED))
                                 }
                             } else {
                                 // Content mismatch (e.g. same-size different bytes), missing SHA, or ambiguous state:
                                 // preserve BOTH destination and backup and keep journal for retry/inspection!
                                 ambiguousBackups.add(tx.backupPath)
                                 pendingUnresolved++
-                                errors.add(defaultFallbackText(OperationErrorCode.VERIFICATION_FAILED))
+                                errors.add(recoveryMessage(OperationErrorCode.VERIFICATION_FAILED))
                             }
                         }
 
@@ -278,7 +287,7 @@ class FileOperationsEngine(
                                     }
                                     if (!store.remove(tx.txId)) {
                                         pendingUnresolved++
-                                        errors.add(defaultFallbackText(OperationErrorCode.JOURNAL_FAILURE))
+                                        errors.add(recoveryMessage(OperationErrorCode.JOURNAL_FAILURE))
                                     }
                                 }
                                 destMatchesNew -> {
@@ -289,7 +298,7 @@ class FileOperationsEngine(
                                         finalized++
                                     } else {
                                         pendingUnresolved++
-                                        errors.add(defaultFallbackText(OperationErrorCode.JOURNAL_FAILURE))
+                                        errors.add(recoveryMessage(OperationErrorCode.JOURNAL_FAILURE))
                                     }
                                 }
                                 destMatchesOriginal -> {
@@ -300,12 +309,12 @@ class FileOperationsEngine(
                                         restored++
                                     } else {
                                         pendingUnresolved++
-                                        errors.add(defaultFallbackText(OperationErrorCode.JOURNAL_FAILURE))
+                                        errors.add(recoveryMessage(OperationErrorCode.JOURNAL_FAILURE))
                                     }
                                 }
                                 else -> {
                                     pendingUnresolved++
-                                    errors.add(defaultFallbackText(OperationErrorCode.VERIFICATION_FAILED))
+                                    errors.add(recoveryMessage(OperationErrorCode.VERIFICATION_FAILED))
                                 }
                             }
                         }
@@ -313,7 +322,7 @@ class FileOperationsEngine(
                         // State 4: Neither destination nor backup exists -> preserve unresolved record!
                         else -> {
                             pendingUnresolved++
-                            errors.add(defaultFallbackText(OperationErrorCode.FILE_NOT_FOUND))
+                            errors.add(recoveryMessage(OperationErrorCode.FILE_NOT_FOUND))
                         }
                     }
                 }
@@ -875,7 +884,9 @@ class FileOperationsEngine(
 
         // Native move path ONLY when same-filesystem semantics are confirmed
         val sameFilesystem = src.parentFile?.let { io.isSameFilesystem(it, targetDir) } ?: false
-        if (sameFilesystem && !needMergeDirectory && !io.isSymbolicLink(src)) {
+        if (sameFilesystem && !needMergeDirectory && !io.isSymbolicLink(src) &&
+            (!io.isDirectory(src) || canRenameDirectoryWithoutLinks(src, isCancelled))
+        ) {
             if (replaceExistingFile) {
                 val nativeOutcome = tryNativeReplaceMoveWithJournal(src, dest, isCancelled)
                 if (nativeOutcome != null) {
@@ -900,7 +911,7 @@ class FileOperationsEngine(
             }
         }
 
-        // Cross-filesystem, uncertain-filesystem, or directory-merge move:
+        // Use verified copying for directory merges and whenever native rename is unsafe.
         // Step 1: Copy safely and build Verified Transfer Manifest
         val copyResult = if (needMergeDirectory) {
             copyDirectoryIntoExisting(src, dest, isCancelled, resolveConflict, progressTracker)
@@ -970,6 +981,20 @@ class FileOperationsEngine(
                 }
             }
         }
+    }
+
+    private fun canRenameDirectoryWithoutLinks(root: File, isCancelled: () -> Boolean): Boolean {
+        val pending = ArrayDeque<File>()
+        pending.addLast(root)
+        while (pending.isNotEmpty()) {
+            if (isCancelled()) return false
+            val children = io.listFilesStrict(pending.removeLast()) ?: return false
+            for (child in children) {
+                if (io.isSymbolicLink(child)) return false
+                if (io.isDirectory(child)) pending.addLast(child)
+            }
+        }
+        return !isCancelled()
     }
 
     /**

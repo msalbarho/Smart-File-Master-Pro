@@ -1,5 +1,9 @@
 package com.example.data
 
+import android.content.Context
+import androidx.annotation.StringRes
+import com.example.R
+import com.example.util.AppLanguage
 import com.example.model.OperationProgress
 import com.github.junrar.Archive
 import com.github.junrar.ArchiveOptions
@@ -58,7 +62,11 @@ class ArchiveCancelledException : Exception("Archive operation cancelled")
 class ArchiveManager(
     private val limits: ArchiveLimits = ArchiveLimits(),
     private val io: FileIoAdapter = LocalFileIoAdapter(),
+    private val messageContext: Context? = null,
 ) {
+    private fun message(@StringRes id: Int, source: String, vararg args: Any): String =
+        messageContext?.let { AppLanguage.localizedContext(it).getString(id, *args) } ?: source
+
     fun listEntries(
         archivePath: String,
         password: String? = null,
@@ -74,7 +82,7 @@ class ArchiveManager(
             Format.TAR_XZ -> listTar(archive, Compression.XZ, isCancelled)
             Format.SEVEN_Z -> listSevenZ(archive, password, isCancelled)
             Format.RAR -> openRar(archive, password).use { rar -> rarEntries(rar, isCancelled).map { it.second } }
-            Format.UNSUPPORTED -> throw UnsupportedOperationException("Unsupported archive format")
+            Format.UNSUPPORTED -> throw UnsupportedOperationException(message(R.string.archive_engine_unsupported_archive_format, "Unsupported archive format"))
         }
         validateEntrySet(result, archive.length(), formatOf(archive.name) in setOf(Format.TAR_GZIP, Format.TAR_BZIP2, Format.TAR_XZ, Format.SEVEN_Z))
         return result
@@ -86,17 +94,17 @@ class ArchiveManager(
         isCancelled: () -> Boolean = { false },
         onProgress: (OperationProgress) -> Unit = {},
     ): File {
-        require(sourcePaths.isNotEmpty()) { "Select at least one file or folder" }
+        require(sourcePaths.isNotEmpty()) { message(R.string.archive_engine_select_at_least_one_file_or_folder, "Select at least one file or folder") }
         val destination = File(destinationPath).canonicalFile
-        val parent = destination.parentFile ?: throw IllegalArgumentException("ZIP destination has no parent folder")
-        require(parent.isDirectory && parent.canWrite()) { "ZIP destination folder is unavailable" }
+        val parent = destination.parentFile ?: throw IllegalArgumentException(message(R.string.archive_engine_zip_destination_has_no_parent_folder, "ZIP destination has no parent folder"))
+        require(parent.isDirectory && parent.canWrite()) { message(R.string.archive_engine_zip_destination_folder_is_unavailable, "ZIP destination folder is unavailable") }
         onProgress(OperationProgress(OperationType.COMPRESS, destination.name, 0, 0, 0, 0, isIndeterminate = true))
         val sources = sourcePaths.distinct().map { File(it).absoluteFile }
         sources.forEach { require(it.exists()) { "Source file no longer exists: ${it.name}" } }
         val allFiles = sources.flatMap { collectRegularFiles(it, isCancelled) }
         val totalBytes = allFiles.sumOf { it.length() }
         val temp = File(parent, ".sfm_archive_${UUID.randomUUID()}.tmp")
-        if (!temp.createNewFile()) throw IllegalStateException("Could not create temporary ZIP file")
+        if (!temp.createNewFile()) throw IllegalStateException(message(R.string.archive_engine_could_not_create_temporary_zip_file, "Could not create temporary ZIP file"))
         var bytesDone = 0L
         var filesDone = 0
         try {
@@ -131,16 +139,16 @@ class ArchiveManager(
     ): File {
         val archive = requireArchiveFile(archivePath)
         val destination = File(destinationDirectory).canonicalFile
-        require(destination.isDirectory && destination.canWrite()) { "Extraction destination folder is unavailable" }
+        require(destination.isDirectory && destination.canWrite()) { message(R.string.archive_engine_extraction_destination_folder_is_unavailable, "Extraction destination folder is unavailable") }
         onProgress(OperationProgress(OperationType.EXTRACT, archive.name, 0, 0, 0, 0, isIndeterminate = true))
         checkCancelled(isCancelled)
         val entries = listEntries(archive.absolutePath, password, isCancelled)
         val normalizedSelection = selectedEntries?.mapTo(LinkedHashSet()) { normalizeEntryName(it) }
-        if (normalizedSelection != null && normalizedSelection.isEmpty()) throw IllegalArgumentException("Select at least one archive entry")
+        if (normalizedSelection != null && normalizedSelection.isEmpty()) throw IllegalArgumentException(message(R.string.archive_engine_select_at_least_one_archive_entry, "Select at least one archive entry"))
         if (normalizedSelection != null) {
             val knownNames = entries.mapTo(HashSet()) { it.name }
             val missing = normalizedSelection - knownNames
-            if (missing.isNotEmpty()) throw IllegalArgumentException("Selected archive entry is missing")
+            if (missing.isNotEmpty()) throw IllegalArgumentException(message(R.string.archive_engine_selected_archive_entry_is_missing, "Selected archive entry is missing"))
         }
         val selectedDirectories = entries.filter { it.isDirectory && it.name in normalizedSelection.orEmpty() }
             .mapTo(HashSet()) { it.name }
@@ -150,7 +158,7 @@ class ArchiveManager(
                     it.substringBeforeLast('/', "").takeIf(String::isNotEmpty)
                 }.any { it in selectedDirectories }
         }
-        if (chosen.isEmpty()) throw IllegalArgumentException("No archive entries selected")
+        if (chosen.isEmpty()) throw IllegalArgumentException(message(R.string.archive_engine_no_archive_entries_selected, "No archive entries selected"))
         if (maxSelectedBytes != null) {
             require(chosen.size == 1 && !chosen.single().isDirectory && chosen.single().sizeBytes in 0..maxSelectedBytes) {
                 "The selected entry cannot be previewed"
@@ -159,10 +167,10 @@ class ArchiveManager(
 
         val availableBytes = destination.usableSpace
         if (availableBytes > 0L && chosen.sumOf { it.sizeBytes } > availableBytes) {
-            throw IOException("Insufficient space for archive extraction")
+            throw IOException(message(R.string.archive_engine_insufficient_space_for_archive_extraction, "Insufficient space for archive extraction"))
         }
         val stage = File(destination, ".sfm_extract_${UUID.randomUUID()}")
-        if (!stage.mkdir()) throw IllegalStateException("Could not create safe extraction staging folder")
+        if (!stage.mkdir()) throw IllegalStateException(message(R.string.archive_engine_could_not_create_safe_extraction_staging_folder, "Could not create safe extraction staging folder"))
         try {
             when (formatOf(archive.name)) {
                 Format.ZIP -> extractZip(archive, stage, chosen, password, isCancelled, onProgress)
@@ -172,7 +180,7 @@ class ArchiveManager(
                 Format.TAR_XZ -> extractTar(archive, stage, chosen, Compression.XZ, isCancelled, onProgress)
                 Format.SEVEN_Z -> extractSevenZ(archive, stage, chosen, password, isCancelled, onProgress)
                 Format.RAR -> extractRar(archive, stage, chosen, password, isCancelled, onProgress)
-                Format.UNSUPPORTED -> throw UnsupportedOperationException("Unsupported archive format")
+                Format.UNSUPPORTED -> throw UnsupportedOperationException(message(R.string.archive_engine_unsupported_archive_format, "Unsupported archive format"))
             }
             checkCancelled(isCancelled)
             // Preview callers own a private, disposable destination and can read the
@@ -192,8 +200,8 @@ class ArchiveManager(
     private fun listZip(archive: File, cancelled: () -> Boolean): List<ArchiveEntry> =
         ZipFile(archive).use { zip ->
             val headers = zip.fileHeaders
-            if (!zip.isValidZipFile || zip.isSplitArchive) throw IOException("Invalid or split ZIP archive")
-            if (headers.size > limits.maxEntries) throw SecurityException("Archive contains too many entries")
+            if (!zip.isValidZipFile || zip.isSplitArchive) throw IOException(message(R.string.archive_engine_invalid_or_split_zip_archive, "Invalid or split ZIP archive"))
+            if (headers.size > limits.maxEntries) throw SecurityException(message(R.string.archive_engine_archive_contains_too_many_entries, "Archive contains too many entries"))
             headers.map { header ->
                 checkCancelled(cancelled)
                 zipEntry(header)
@@ -207,7 +215,7 @@ class ArchiveManager(
         openTarStream(archive, compression, cancelled) { tar, decoded ->
             while (true) {
                 val entry = tar.nextEntry ?: break
-                if (entries.size >= limits.maxEntries) throw SecurityException("Archive contains too many entries")
+                if (entries.size >= limits.maxEntries) throw SecurityException(message(R.string.archive_engine_archive_contains_too_many_entries, "Archive contains too many entries"))
                 val metadata = tarEntry(entry)
                 total = checkedAdd(total, metadata.sizeBytes, limits.maxTotalBytes)
                 entries += metadata
@@ -224,7 +232,7 @@ class ArchiveManager(
             val entries = mutableListOf<ArchiveEntry>()
             for (entry in sevenZ.entries) {
                 checkCancelled(cancelled)
-                if (entries.size >= limits.maxEntries) throw SecurityException("Archive contains too many entries")
+                if (entries.size >= limits.maxEntries) throw SecurityException(message(R.string.archive_engine_archive_contains_too_many_entries, "Archive contains too many entries"))
                 entries += sevenZEntry(entry)
             }
             entries
@@ -235,25 +243,25 @@ class ArchiveManager(
         val mode = if (attrs != null && attrs.size >= 4) (attrs[3].toInt() and 0xf0) shl 8 else 0
         checkFileType(mode, header.isDirectory)
         if (attrs != null && attrs.size >= 2 && (attrs[1].toInt() and 4) != 0) {
-            throw SecurityException("Archive reparse points are not allowed")
+            throw SecurityException(message(R.string.archive_engine_archive_reparse_points_are_not_allowed, "Archive reparse points are not allowed"))
         }
         return ArchiveEntry(normalizeEntryName(header.fileName), header.uncompressedSize,
             header.compressedSize, header.isDirectory, header.isEncrypted)
     }
 
     private fun tarEntry(entry: TarArchiveEntry): ArchiveEntry {
-        if (!entry.isCheckSumOK) throw IOException("Invalid TAR header checksum")
+        if (!entry.isCheckSumOK) throw IOException(message(R.string.archive_engine_invalid_tar_header_checksum, "Invalid TAR header checksum"))
         if (entry.linkFlag !in setOf(TarConstants.LF_OLDNORM, TarConstants.LF_NORMAL, TarConstants.LF_DIR) ||
             entry.isSparse || entry.isLink || entry.isSymbolicLink
-        ) throw SecurityException("Links and special files are not allowed in archives")
+        ) throw SecurityException(message(R.string.archive_engine_links_and_special_files_are_not_allowed_in_archives, "Links and special files are not allowed in archives"))
         return ArchiveEntry(normalizeEntryName(entry.name), entry.size, -1L, entry.isDirectory)
     }
 
     private fun sevenZEntry(entry: SevenZArchiveEntry): ArchiveEntry {
-        if (entry.isAntiItem) throw SecurityException("7z anti-items are not supported")
+        if (entry.isAntiItem) throw SecurityException(message(R.string.archive_engine_7z_anti_items_are_not_supported, "7z anti-items are not supported"))
         if (entry.hasWindowsAttributes) {
             val attrs = entry.windowsAttributes
-            if (attrs and 0x440 != 0) throw SecurityException("7z links and devices are not allowed")
+            if (attrs and 0x440 != 0) throw SecurityException(message(R.string.archive_engine_7z_links_and_devices_are_not_allowed, "7z links and devices are not allowed"))
             if (attrs and 0x8000 != 0) checkFileType((attrs ushr 16) and 0xf000, entry.isDirectory)
         }
         return ArchiveEntry(normalizeEntryName(entry.name), entry.size, -1L, entry.isDirectory)
@@ -261,7 +269,7 @@ class ArchiveManager(
 
     private fun checkFileType(mode: Int, directory: Boolean) {
         if (mode != 0 && mode != (if (directory) 0x4000 else 0x8000)) {
-            throw SecurityException("Links and special files are not allowed in archives")
+            throw SecurityException(message(R.string.archive_engine_links_and_special_files_are_not_allowed_in_archives, "Links and special files are not allowed in archives"))
         }
     }
 
@@ -279,8 +287,8 @@ class ArchiveManager(
             val headers = zip.fileHeaders.associateBy { zipEntry(it).name }
             val writer = ExtractionWriter(stage, chosen, cancelled, progress)
             for (entry in chosen) {
-                val header = headers[entry.name] ?: throw IOException("Archive changed during extraction")
-                if (zipEntry(header) != entry) throw IOException("Archive changed during extraction")
+                val header = headers[entry.name] ?: throw IOException(message(R.string.archive_engine_archive_changed_during_extraction, "Archive changed during extraction"))
+                if (zipEntry(header) != entry) throw IOException(message(R.string.archive_engine_archive_changed_during_extraction, "Archive changed during extraction"))
                 if (entry.isDirectory) writer.write(entry) { _, _, _ -> -1 }
                 else zip.getInputStream(header).use { writer.write(entry, it::read) }
             }
@@ -305,19 +313,19 @@ class ArchiveManager(
             var count = 0
             while (true) {
                 val entry = tar.nextEntry ?: break
-                if (++count > limits.maxEntries) throw SecurityException("Archive contains too many entries")
+                if (++count > limits.maxEntries) throw SecurityException(message(R.string.archive_engine_archive_contains_too_many_entries, "Archive contains too many entries"))
                 val metadata = tarEntry(entry)
                 total = checkedAdd(total, metadata.sizeBytes, limits.maxTotalBytes)
                 val expected = pending.remove(metadata.name)
                 if (expected == null) copyMember(metadata.sizeBytes, tar::read, buffer, cancelled) {}
                 else {
-                    if (metadata != expected) throw IOException("Archive changed during extraction")
+                    if (metadata != expected) throw IOException(message(R.string.archive_engine_archive_changed_during_extraction, "Archive changed during extraction"))
                     writer.write(metadata, tar::read)
                 }
             }
             if (compression != null) drain(decoded, buffer)
         }
-        if (pending.isNotEmpty()) throw IOException("Archive changed during extraction")
+        if (pending.isNotEmpty()) throw IOException(message(R.string.archive_engine_archive_changed_during_extraction, "Archive changed during extraction"))
     }
 
     private fun extractSevenZ(
@@ -335,14 +343,14 @@ class ArchiveManager(
         var total = 0L
         while (pending.isNotEmpty()) {
             checkCancelled(cancelled)
-            val entry = sevenZ.nextEntry ?: throw IOException("Archive changed during extraction")
-            if (++count > limits.maxEntries) throw SecurityException("Archive contains too many entries")
+            val entry = sevenZ.nextEntry ?: throw IOException(message(R.string.archive_engine_archive_changed_during_extraction, "Archive changed during extraction"))
+            if (++count > limits.maxEntries) throw SecurityException(message(R.string.archive_engine_archive_contains_too_many_entries, "Archive contains too many entries"))
             val metadata = sevenZEntry(entry)
             total = checkedAdd(total, metadata.sizeBytes, limits.maxTotalBytes)
             val expected = pending.remove(metadata.name)
             if (expected == null) copyMember(metadata.sizeBytes, sevenZ::read, buffer, cancelled) {}
             else {
-                if (metadata != expected) throw IOException("Archive changed during extraction")
+                if (metadata != expected) throw IOException(message(R.string.archive_engine_archive_changed_during_extraction, "Archive changed during extraction"))
                 writer.write(metadata, sevenZ::read)
             }
         }
@@ -361,19 +369,19 @@ class ArchiveManager(
     }
 
     private fun rarEntries(rar: Archive, cancelled: () -> Boolean): List<Pair<RarHeader, ArchiveEntry>> {
-        if (rar.hasBrokenHeaders()) throw IOException("Invalid RAR header")
+        if (rar.hasBrokenHeaders()) throw IOException(message(R.string.archive_engine_invalid_rar_header, "Invalid RAR header"))
         val headers = rar.fileHeaders
-        if (headers.size > limits.maxEntries) throw SecurityException("Archive contains too many entries")
+        if (headers.size > limits.maxEntries) throw SecurityException(message(R.string.archive_engine_archive_contains_too_many_entries, "Archive contains too many entries"))
         return headers.map { header ->
             checkCancelled(cancelled)
-            if (header.isSplitBefore || header.isSplitAfter) throw IOException("Split RAR archives are not supported")
-            if (header.isUnpSizeUnknown) throw SecurityException("RAR entry has no declared size")
-            if (header.redirection != null) throw SecurityException("RAR links are not allowed")
+            if (header.isSplitBefore || header.isSplitAfter) throw IOException(message(R.string.archive_engine_split_rar_archives_are_not_supported, "Split RAR archives are not supported"))
+            if (header.isUnpSizeUnknown) throw SecurityException(message(R.string.archive_engine_rar_entry_has_no_declared_size, "RAR entry has no declared size"))
+            if (header.redirection != null) throw SecurityException(message(R.string.archive_engine_rar_links_are_not_allowed, "RAR links are not allowed"))
             val unix = if (header.isRar5Container) header.rar5HostOS == Rar5HostOS.UNIX
                 else header.hostOS == HostSystem.unix || header.hostOS == HostSystem.macos
             if (unix) checkFileType(header.fileAttr and 0xf000, header.isDirectory)
-            else if (header.fileAttr and 0x440 != 0) throw SecurityException("RAR links and devices are not allowed")
-            if (header.fullPackSize < 0) throw SecurityException("Invalid RAR entry size")
+            else if (header.fileAttr and 0x440 != 0) throw SecurityException(message(R.string.archive_engine_rar_links_and_devices_are_not_allowed, "RAR links and devices are not allowed"))
+            if (header.fullPackSize < 0) throw SecurityException(message(R.string.archive_engine_invalid_rar_entry_size, "Invalid RAR entry size"))
             header to ArchiveEntry(normalizeEntryName(header.fileName), header.fullUnpackSize,
                 header.fullPackSize, header.isDirectory, header.isEncrypted || rar.isEncrypted)
         }
@@ -396,7 +404,7 @@ class ArchiveManager(
             if (pending.isEmpty()) break
             checkCancelled(cancelled)
             val expected = pending.remove(metadata.name)
-            if (expected != null && expected != metadata) throw IOException("Archive changed during extraction")
+            if (expected != null && expected != metadata) throw IOException(message(R.string.archive_engine_archive_changed_during_extraction, "Archive changed during extraction"))
             if (expected != null || (solid && !metadata.isDirectory)) {
                 writer.writeRar(metadata, expected != null) { output ->
                     try {
@@ -412,7 +420,7 @@ class ArchiveManager(
                 }
             }
         }
-        if (pending.isNotEmpty()) throw IOException("Archive changed during extraction")
+        if (pending.isNotEmpty()) throw IOException(message(R.string.archive_engine_archive_changed_during_extraction, "Archive changed during extraction"))
     }
 
     private inner class ExtractionWriter(
@@ -461,7 +469,7 @@ class ArchiveManager(
                             }
                         }
                     })
-                    if (copied != entry.sizeBytes) throw IOException("Archive entry ended before its declared size")
+                    if (copied != entry.sizeBytes) throw IOException(message(R.string.archive_engine_archive_entry_ended_before_its_declared_size, "Archive entry ended before its declared size"))
                 }
             }
             if (include) {
@@ -482,7 +490,7 @@ class ArchiveManager(
         cancelled: () -> Boolean,
         write: (Int) -> Unit,
     ) {
-        if (expected !in 0..limits.maxEntryBytes) throw SecurityException("Archive entry exceeds the allowed size")
+        if (expected !in 0..limits.maxEntryBytes) throw SecurityException(message(R.string.archive_engine_archive_entry_exceeds_the_allowed_size, "Archive entry exceeds the allowed size"))
         var copied = 0L
         while (true) {
             checkCancelled(cancelled)
@@ -491,7 +499,7 @@ class ArchiveManager(
             copied = checkedAdd(copied, count.toLong(), expected)
             write(count)
         }
-        if (copied != expected) throw IOException("Archive entry ended before its declared size")
+        if (copied != expected) throw IOException(message(R.string.archive_engine_archive_entry_ended_before_its_declared_size, "Archive entry ended before its declared size"))
     }
 
     private fun addZipRecursively(
@@ -510,7 +518,7 @@ class ArchiveManager(
     ) {
         checkCancelled(cancelled)
         if (!file.exists() || io.isSymbolicLink(file) || file.canonicalPath != file.absolutePath) {
-            throw SecurityException("Missing files and symbolic links cannot be added to an archive")
+            throw SecurityException(message(R.string.archive_engine_missing_files_and_symbolic_links_cannot_be_added_to_an_archive, "Missing files and symbolic links cannot be added to an archive"))
         }
         if (file.isDirectory) {
             val name = normalizeEntryName(entryName)
@@ -543,9 +551,9 @@ class ArchiveManager(
 
     private fun collectRegularFiles(root: File, cancelled: () -> Boolean, depth: Int = 1): List<File> {
         checkCancelled(cancelled)
-        if (depth > MAX_PATH_DEPTH) throw SecurityException("Archive path exceeds the maximum depth")
+        if (depth > MAX_PATH_DEPTH) throw SecurityException(message(R.string.archive_engine_archive_path_exceeds_the_maximum_depth, "Archive path exceeds the maximum depth"))
         if (io.isSymbolicLink(root) || root.canonicalPath != root.absolutePath) {
-            throw SecurityException("Symbolic links cannot be archived")
+            throw SecurityException(message(R.string.archive_engine_symbolic_links_cannot_be_archived, "Symbolic links cannot be archived"))
         }
         if (root.isFile) return listOf(root)
         if (!root.isDirectory) throw IllegalArgumentException("Unsupported source file: ${root.name}")
@@ -553,23 +561,23 @@ class ArchiveManager(
     }
 
     private fun validateEntrySet(entries: List<ArchiveEntry>, archiveBytes: Long, checkAggregateRatio: Boolean) {
-        if (entries.size > limits.maxEntries) throw SecurityException("Archive contains too many entries")
+        if (entries.size > limits.maxEntries) throw SecurityException(message(R.string.archive_engine_archive_contains_too_many_entries, "Archive contains too many entries"))
         var total = 0L
         val names = HashSet<String>(entries.size)
         for (entry in entries) {
-            if (!names.add(entry.name)) throw SecurityException("Archive contains duplicate entry names")
-            if (entry.sizeBytes < 0L || entry.sizeBytes > limits.maxEntryBytes) throw SecurityException("Archive entry exceeds the allowed size")
+            if (!names.add(entry.name)) throw SecurityException(message(R.string.archive_engine_archive_contains_duplicate_entry_names, "Archive contains duplicate entry names"))
+            if (entry.sizeBytes < 0L || entry.sizeBytes > limits.maxEntryBytes) throw SecurityException(message(R.string.archive_engine_archive_entry_exceeds_the_allowed_size, "Archive entry exceeds the allowed size"))
             total = checkedAdd(total, entry.sizeBytes, limits.maxTotalBytes)
             if (entry.compressedSizeBytes >= 0L && entry.sizeBytes > 0L) {
                 val ratio = if (entry.compressedSizeBytes == 0L) Double.POSITIVE_INFINITY
                 else entry.sizeBytes.toDouble() / entry.compressedSizeBytes.toDouble()
-                if (ratio > limits.maxCompressionRatio.toDouble()) throw SecurityException("Archive compression ratio exceeds the safety limit")
+                if (ratio > limits.maxCompressionRatio.toDouble()) throw SecurityException(message(R.string.archive_engine_archive_compression_ratio_exceeds_the_safety_limit, "Archive compression ratio exceeds the safety limit"))
             }
         }
         if (checkAggregateRatio && total > 0L &&
             (archiveBytes == 0L || total.toDouble() / archiveBytes.toDouble() > limits.maxCompressionRatio.toDouble())
         ) {
-            throw SecurityException("Archive compression ratio exceeds the safety limit")
+            throw SecurityException(message(R.string.archive_engine_archive_compression_ratio_exceeds_the_safety_limit, "Archive compression ratio exceeds the safety limit"))
         }
     }
 
@@ -578,15 +586,15 @@ class ArchiveManager(
         val output = File(stage, normalized)
         val rootCanonical = stage.canonicalPath + File.separator
         val outputCanonical = output.canonicalPath
-        if (!outputCanonical.startsWith(rootCanonical)) throw SecurityException("Archive entry escapes extraction folder")
+        if (!outputCanonical.startsWith(rootCanonical)) throw SecurityException(message(R.string.archive_engine_archive_entry_escapes_extraction_folder, "Archive entry escapes extraction folder"))
         if (isDirectory) {
-            if (output.exists() && !output.isDirectory) throw SecurityException("Archive entry conflicts with another entry")
-            if (!output.exists() && !output.mkdirs()) throw IllegalStateException("Could not create extracted folder")
+            if (output.exists() && !output.isDirectory) throw SecurityException(message(R.string.archive_engine_archive_entry_conflicts_with_another_entry, "Archive entry conflicts with another entry"))
+            if (!output.exists() && !output.mkdirs()) throw IllegalStateException(message(R.string.archive_engine_could_not_create_extracted_folder, "Could not create extracted folder"))
         } else {
-            val parent = output.parentFile ?: throw SecurityException("Invalid archive entry path")
-            if (!parent.exists() && !parent.mkdirs()) throw IllegalStateException("Could not create extracted folder")
-            if (output.exists()) throw SecurityException("Duplicate or conflicting archive entry")
-            if (!output.createNewFile()) throw IllegalStateException("Could not safely create extracted file")
+            val parent = output.parentFile ?: throw SecurityException(message(R.string.archive_engine_invalid_archive_entry_path, "Invalid archive entry path"))
+            if (!parent.exists() && !parent.mkdirs()) throw IllegalStateException(message(R.string.archive_engine_could_not_create_extracted_folder, "Could not create extracted folder"))
+            if (output.exists()) throw SecurityException(message(R.string.archive_engine_duplicate_or_conflicting_archive_entry, "Duplicate or conflicting archive entry"))
+            if (!output.createNewFile()) throw IllegalStateException(message(R.string.archive_engine_could_not_safely_create_extracted_file, "Could not safely create extracted file"))
         }
         return output
     }
@@ -676,15 +684,15 @@ class ArchiveManager(
             when (io.moveNoReplace(stage, candidate)) {
                 MoveNoReplaceResult.SUCCESS -> return@synchronized candidate
                 MoveNoReplaceResult.ALREADY_EXISTS -> continue
-                MoveNoReplaceResult.FAILED -> throw IOException("Could not safely publish archive output")
+                MoveNoReplaceResult.FAILED -> throw IOException(message(R.string.archive_engine_could_not_safely_publish_archive_output, "Could not safely publish archive output"))
             }
         }
-        throw IOException("No available archive output name")
+        throw IOException(message(R.string.archive_engine_no_available_archive_output_name, "No available archive output name"))
     }
 
     private fun requireArchiveFile(path: String): File {
         val file = File(path).canonicalFile
-        require(file.isFile && file.canRead()) { "Archive file is unavailable" }
+        require(file.isFile && file.canRead()) { message(R.string.archive_engine_archive_file_is_unavailable, "Archive file is unavailable") }
         return file
     }
 

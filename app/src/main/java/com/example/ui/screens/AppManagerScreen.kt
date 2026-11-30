@@ -202,7 +202,7 @@ fun AppManagerScreen(
                             Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cd_close_selection))
                         }
                         Text(
-                            text = "تم تحديد ${selectedPackages.size}",
+                            text = stringResource(R.string.ui_selection_count, selectedPackages.size),
                             fontFamily = NotoSansArabicFontFamily,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 18.sp,
@@ -217,7 +217,7 @@ fun AppManagerScreen(
                         ) {
                             Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("تصدير الحزم", fontFamily = NotoSansArabicFontFamily, fontSize = 12.sp)
+                            Text(stringResource(R.string.ui_export_packages), fontFamily = NotoSansArabicFontFamily, fontSize = 12.sp)
                         }
                     }
 
@@ -239,7 +239,7 @@ fun AppManagerScreen(
                         ) {
                             if (searchQuery.isEmpty()) {
                                 Text(
-                                    text = "بحث بالاسم أو الحزمة…",
+                                    text = stringResource(R.string.ui_search_packages),
                                     color = Color.White.copy(alpha = 0.65f),
                                     fontFamily = NotoSansArabicFontFamily,
                                     fontSize = 14.sp,
@@ -277,14 +277,19 @@ fun AppManagerScreen(
                                 onClick = { showSortMenu = true },
                                 modifier = Modifier.testTag("btn_app_sort"),
                             ) {
-                                Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "ترتيب")
+                                Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = stringResource(R.string.ui_sort))
                             }
                             DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
                                 AppSortOption.entries.forEach { opt ->
                                     DropdownMenuItem(
                                         text = {
                                             Text(
-                                                opt.labelAr,
+                                                stringResource(when (opt) {
+                                                    AppSortOption.NAME -> R.string.ui_name
+                                                    AppSortOption.SIZE -> R.string.ui_size
+                                                    AppSortOption.INSTALLED -> R.string.ui_app_installed
+                                                    AppSortOption.UPDATED -> R.string.ui_app_updated
+                                                }),
                                                 fontFamily = NotoSansArabicFontFamily,
                                                 fontWeight = if (opt == sortOption) FontWeight.Bold else FontWeight.Normal,
                                             )
@@ -313,7 +318,7 @@ fun AppManagerScreen(
                             onClick = onRefresh,
                             modifier = Modifier.testTag("btn_app_refresh"),
                         ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "تحديث")
+                            Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.ui_refresh))
                         }
                     }
                 }
@@ -376,7 +381,7 @@ fun AppManagerScreen(
             } else if (showSavedApks) {
                 if (filteredApks.isEmpty()) {
                     Text(
-                        text = "لا توجد ملفات APK أو APKS محفوظة",
+                        text = stringResource(R.string.ui_no_saved_packages),
                         fontFamily = NotoSansArabicFontFamily,
                         color = appColors.textSecondary,
                         modifier = Modifier.align(Alignment.Center),
@@ -389,13 +394,13 @@ fun AppManagerScreen(
                                 onShare = {
                                     val shared = FileFormatters.shareFiles(context, listOf(File(apk.fileItem.path)))
                                     if (!shared) {
-                                        Toast.makeText(context, "تعذر العثور على الملف للمشاركة", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, context.getString(R.string.ui_share_missing), Toast.LENGTH_SHORT).show()
                                     }
                                 },
                                 onOpen = {
                                     val opened = FileFormatters.openFileExternally(context, File(apk.fileItem.path))
                                     if (!opened) {
-                                        Toast.makeText(context, "لا يوجد مثبت متاح لفتح الحزمة", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, context.getString(R.string.ui_no_installer), Toast.LENGTH_SHORT).show()
                                     }
                                 },
                                 onDelete = { onDeleteSavedApk(apk.fileItem.path) },
@@ -406,7 +411,7 @@ fun AppManagerScreen(
             } else {
                 if (filteredAndSortedApps.isEmpty()) {
                     Text(
-                        text = "لا توجد تطبيقات مطابقة",
+                        text = stringResource(R.string.ui_no_matching_apps),
                         fontFamily = NotoSansArabicFontFamily,
                         color = appColors.textSecondary,
                         modifier = Modifier.align(Alignment.Center),
@@ -474,9 +479,9 @@ fun AppManagerScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         val splitText = if (app.isSplitApp) {
-                            "Split APK (${app.apkComponentCount} ملفات • أرشيف .apks)"
+                            stringResource(R.string.ui_export_split_detail, app.apkComponentCount)
                         } else {
-                            "APK مفرد (${FileFormatters.formatSize(app.sizeBytes)})"
+                            stringResource(R.string.ui_export_single_detail, FileFormatters.formatSize(app.sizeBytes))
                         }
                         Text(
                             text = splitText,
@@ -562,7 +567,7 @@ fun AppManagerScreen(
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, shareText)
                         }
-                        context.startActivity(Intent.createChooser(sendIntent, "مشاركة تفاصيل التطبيق").apply {
+                        context.startActivity(Intent.createChooser(sendIntent, context.getString(R.string.ui_share_app_details)).apply {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         })
                     }
@@ -596,7 +601,7 @@ fun AppManagerScreen(
             containerColor = appColors.listSurface,
             title = {
                 Text(
-                    text = if (progress.isSplitArchive) "جاري تصدير حزمة APKS…" else "جاري تصدير ملف APK…",
+                    text = if (progress.isSplitArchive) stringResource(R.string.ui_export_split_progress) else stringResource(R.string.ui_export_apk_progress),
                     fontFamily = NotoSansArabicFontFamily,
                     fontWeight = FontWeight.Bold,
                     color = appColors.textPrimary,
@@ -664,7 +669,7 @@ fun AppManagerScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "تم تصدير ${result.exportedFiles.size} عنصر بنجاح إلى:",
+                        text = stringResource(R.string.ui_export_result, result.exportedFiles.size),
                         fontFamily = NotoSansArabicFontFamily,
                         color = appColors.textPrimary,
                     )
@@ -688,7 +693,7 @@ fun AppManagerScreen(
                     }
                     if (result.hasSplitArchives) {
                         Text(
-                            text = "ملاحظة: التطبيقات المقسمة محفوظة كأرشيف .apks يضم جميع الملفات الأساسية والتقسيمات.",
+                            text = stringResource(R.string.ui_export_split_note),
                             fontFamily = NotoSansArabicFontFamily,
                             fontSize = 11.5.sp,
                             color = appColors.textSecondary,
@@ -696,7 +701,7 @@ fun AppManagerScreen(
                     }
                     if (result.failedApps.isNotEmpty()) {
                         Text(
-                            text = "تعذر تصدير: ${result.failedApps.joinToString(", ")}",
+                            text = stringResource(R.string.ui_export_failed, result.failedApps.joinToString(", ")),
                             fontFamily = NotoSansArabicFontFamily,
                             fontSize = 11.5.sp,
                             color = DangerRed,
@@ -721,7 +726,7 @@ fun AppManagerScreen(
             },
             dismissButton = {
                 TextButton(onClick = onDismissExportResult) {
-                    Text("حسناً", fontFamily = NotoSansArabicFontFamily, color = appColors.textSecondary)
+                    Text(stringResource(R.string.ui_ok), fontFamily = NotoSansArabicFontFamily, color = appColors.textSecondary)
                 }
             },
         )
@@ -764,7 +769,7 @@ internal fun ExportDirectoryPickerDialog(
         containerColor = appColors.listSurface,
         title = {
             Text(
-                text = "اختيار مجلد حفظ الحزم",
+                text = stringResource(R.string.ui_choose_package_folder),
                 fontFamily = NotoSansArabicFontFamily,
                 fontWeight = FontWeight.Bold,
                 color = appColors.textPrimary,
@@ -783,14 +788,14 @@ internal fun ExportDirectoryPickerDialog(
                         onClick = onResetDefault,
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text("الافتراضي", fontFamily = NotoSansArabicFontFamily, fontSize = 11.sp, maxLines = 1)
+                        Text(stringResource(R.string.ui_default), fontFamily = NotoSansArabicFontFamily, fontSize = 11.sp, maxLines = 1)
                     }
                     if (paneAPath.isNotBlank()) {
                         OutlinedButton(
                             onClick = { browsingPath = paneAPath },
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("مسار A", fontFamily = NotoSansArabicFontFamily, fontSize = 11.sp, maxLines = 1)
+                            Text(stringResource(R.string.ui_path_a), fontFamily = NotoSansArabicFontFamily, fontSize = 11.sp, maxLines = 1)
                         }
                     }
                     if (paneBPath.isNotBlank()) {
@@ -798,7 +803,7 @@ internal fun ExportDirectoryPickerDialog(
                             onClick = { browsingPath = paneBPath },
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("مسار B", fontFamily = NotoSansArabicFontFamily, fontSize = 11.sp, maxLines = 1)
+                            Text(stringResource(R.string.ui_path_b), fontFamily = NotoSansArabicFontFamily, fontSize = 11.sp, maxLines = 1)
                         }
                     }
                 }
@@ -897,7 +902,7 @@ internal fun ExportDirectoryPickerDialog(
             ) {
                 Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("حفظ هنا", fontFamily = NotoSansArabicFontFamily)
+                Text(stringResource(R.string.ui_save_here), fontFamily = NotoSansArabicFontFamily)
             }
         },
         dismissButton = {
@@ -975,9 +980,9 @@ private fun InstalledAppRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 val dateSummary = if (app.firstInstallTime > 0L) {
-                    "تثبيت: ${FileFormatters.formatDate(app.firstInstallTime)}"
+                    stringResource(R.string.ui_installed_date, FileFormatters.formatDate(app.firstInstallTime))
                 } else {
-                    "تحديث: ${FileFormatters.formatDate(app.lastUpdateTime)}"
+                    stringResource(R.string.ui_updated_date, FileFormatters.formatDate(app.lastUpdateTime))
                 }
                 Text(
                     text = "${app.packageName}  •  $dateSummary",

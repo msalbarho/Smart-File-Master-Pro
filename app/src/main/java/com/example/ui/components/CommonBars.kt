@@ -136,9 +136,9 @@ fun ExplorerTopBar(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = if (selectedTotalBytes > 0L) {
-                            "تم تحديد $selectedCount • ${FileFormatters.formatSize(selectedTotalBytes)}"
+                            stringResource(R.string.ui_selection_size, selectedCount, FileFormatters.formatSize(selectedTotalBytes))
                         } else {
-                            "تم تحديد $selectedCount عناصر"
+                            stringResource(R.string.ui_selection_count, selectedCount)
                         },
                         fontFamily = NotoSansArabicFontFamily,
                         fontWeight = FontWeight.SemiBold,
@@ -156,7 +156,7 @@ fun ExplorerTopBar(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.SelectAll,
-                            contentDescription = "تحديد الكل",
+                            contentDescription = stringResource(R.string.ui_select_all),
                             tint = appColors.onTopBar,
                         )
                     }
@@ -233,7 +233,7 @@ fun ExplorerTopBar(
                         IconButton(onClick = { onSearchQueryChange("") }) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "مسح",
+                                contentDescription = stringResource(R.string.ui_clear),
                                 tint = appColors.onTopBar,
                             )
                         }

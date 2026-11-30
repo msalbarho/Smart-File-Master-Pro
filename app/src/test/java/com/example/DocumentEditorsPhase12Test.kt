@@ -437,6 +437,39 @@ class DocumentEditorsPhase12Test {
         assertTrue(XlsxDocumentEngine.load(corrupt).isFailure)
     }
 
+    @Test
+    fun `xlsx shared formula follower keeps its cached display and cannot be overwritten as a number`() = runBlocking<Unit> {
+        val workbook = XlsxDocumentEngine.createEmptyXlsx(tempDir, "shared-formulas.xlsx").getOrThrow()
+        val sheetPath = "xl/worksheets/sheet1.xml"
+        val sheetXml = """
+            <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+              <sheetData>
+                <row r="1"><c r="A1"><f t="shared" si="0" ref="A1:A2">ROW()</f><v>1</v></c></row>
+                <row r="2"><c r="A2"><f t="shared" si="0"/><v>2</v></c></row>
+              </sheetData>
+            </worksheet>
+        """.trimIndent().toByteArray()
+        rewriteZipReplacingAndAdding(workbook, mapOf(sheetPath to sheetXml), emptyMap())
+        val original = workbook.readBytes()
+
+        val loaded = XlsxDocumentEngine.load(workbook).getOrThrow()
+        val follower = loaded.sheets.single().cells.getValue(1 to 0)
+        assertFalse(loaded.isEditable)
+        assertTrue(loaded.hasUnsupportedFormulas)
+        assertEquals(XlsxCellType.FORMULA, follower.type)
+        assertEquals("2", follower.displayText)
+        assertEquals("", follower.rawValue)
+
+        val replacement = XlsxDocumentEngine.interpretUserInput(1, 0, "2")
+        val result = XlsxDocumentEngine.saveEdits(
+            file = workbook,
+            editedCellsBySheetPath = mapOf(sheetPath to mapOf((1 to 0) to replacement)),
+            baseline = loaded.baseline,
+        )
+        assertTrue(result is DocumentSaveResult.Failure)
+        assertArrayEquals(original, workbook.readBytes())
+    }
+
     // =========================================================================
     // 4. Transactional Safe Saving & Fault-Injection Recovery Tests
     // =========================================================================

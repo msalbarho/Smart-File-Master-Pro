@@ -222,10 +222,10 @@ fun DocumentSaveAsDialog(
 ) {
     val appColors = LocalAppColors.current
     var name by remember(suggestedFileName) { mutableStateOf(suggestedFileName) }
-    val nameError = remember(name) {
-        val code = FileOperationsEngine().validateEntryNameCode(name.trim())
-        if (name.isBlank()) null else if (code != null) "اسم الملف غير صالح" else null
+    val invalidName = remember(name) {
+        name.isNotBlank() && FileOperationsEngine().validateEntryNameCode(name.trim()) != null
     }
+    val nameError = if (invalidName) stringResource(R.string.ui_invalid_file_name) else null
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = appColors.listSurface,

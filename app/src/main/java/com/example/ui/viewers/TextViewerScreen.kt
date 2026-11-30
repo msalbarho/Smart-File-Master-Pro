@@ -115,7 +115,7 @@ fun TextViewerScreen(
     val appColors = LocalAppColors.current
     val clipboardManager = LocalClipboardManager.current
     val saver = remember(context) {
-        DocumentTransactionSaver(draftDir = File(context.filesDir, "sfm_doc_drafts"))
+        DocumentTransactionSaver(draftDir = File(context.filesDir, "sfm_doc_drafts"), messageContext = context)
     }
     var currentFilePath by remember(filePath) { mutableStateOf(filePath) }
     val file = remember(currentFilePath) { File(currentFilePath) }
@@ -167,7 +167,7 @@ fun TextViewerScreen(
     val canEditDocument = remember(document, currentFilePath, editorPayloadAvailable) {
         val doc = document
         editorPayloadAvailable && doc != null &&
-            doc.errorMessage == null &&
+            doc.errorMessageRes == null &&
             !doc.looksBinary &&
             !doc.isTruncated &&
             doc.totalBytes <= TextDocumentCodec.MAX_EDITABLE_BYTES &&
@@ -182,7 +182,7 @@ fun TextViewerScreen(
             TextViewerUtils.loadTextBounded(file, encodingChoice, maxLoadBytes)
         }
         document = loadedRead
-        if (!loadedRead.isTruncated && !loadedRead.looksBinary && loadedRead.errorMessage == null) {
+        if (!loadedRead.isTruncated && !loadedRead.looksBinary && loadedRead.errorMessageRes == null) {
             val editablePayload = withContext(Dispatchers.IO) {
                 TextDocumentCodec.loadForEditing(file, encodingChoice, saver)
             }
@@ -250,6 +250,7 @@ fun TextViewerScreen(
             isSaving = true
             val encoded = withContext(Dispatchers.Default) {
                 TextDocumentCodec.encodeForSave(
+                    messages = saver,
                     normalizedText = editorValue.text,
                     charsetName = targetCharset,
                     includeBom = includeBom,
@@ -270,7 +271,7 @@ fun TextViewerScreen(
                         writePayload = { out -> out.write(encoded.bytes) },
                         validator = { temp ->
                             if (temp.length() != encoded.bytes.size.toLong()) {
-                                Result.failure(IllegalStateException("عدم تطابق حجم البيانات المكتوبة"))
+                                Result.failure(IllegalStateException(context.getString(R.string.err_verification_failed)))
                             } else Result.success(Unit)
                         },
                     )
@@ -304,6 +305,7 @@ fun TextViewerScreen(
             isSaving = true
             val encoded = withContext(Dispatchers.Default) {
                 TextDocumentCodec.encodeForSave(
+                    messages = saver,
                     normalizedText = editorValue.text,
                     charsetName = targetCharset,
                     includeBom = includeBom,
@@ -429,7 +431,7 @@ fun TextViewerScreen(
                             onClick = {
                                 val content = if (isEditMode) editorValue.text else lines.joinToString("\n")
                                 clipboardManager.setText(AnnotatedString(content))
-                                scope.launch { snackbarHostState.showSnackbar("تم نسخ النص المعروض") }
+                                scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.ui_copied_text)) }
                             },
                             enabled = lines.isNotEmpty() || editorValue.text.isNotEmpty(),
                             modifier = Modifier.testTag("text_copy_all_button"),
@@ -448,7 +450,7 @@ fun TextViewerScreen(
                                     text = {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Icon(Icons.Rounded.TextDecrease, null, modifier = Modifier.size(18.dp))
-                                            Text("تصغير الخط (${fontSizeSp.toInt()})", fontFamily = NotoSansArabicFontFamily)
+                                            Text(stringResource(R.string.ui_decrease_font, fontSizeSp.toInt()), fontFamily = NotoSansArabicFontFamily)
                                         }
                                     },
                                     onClick = { fontSizeSp = (fontSizeSp - 1.5f).coerceAtLeast(10f) },
@@ -457,7 +459,7 @@ fun TextViewerScreen(
                                     text = {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Icon(Icons.Rounded.TextIncrease, null, modifier = Modifier.size(18.dp))
-                                            Text("تكبير الخط (${fontSizeSp.toInt()})", fontFamily = NotoSansArabicFontFamily)
+                                            Text(stringResource(R.string.ui_increase_font, fontSizeSp.toInt()), fontFamily = NotoSansArabicFontFamily)
                                         }
                                     },
                                     onClick = { fontSizeSp = (fontSizeSp + 1.5f).coerceAtMost(24f) },
@@ -473,7 +475,7 @@ fun TextViewerScreen(
                                     onClick = { wordWrap = !wordWrap; showMoreMenu = false },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("${stringResource(R.string.text_encoding_label)}: ${encodingChoice.label}", fontFamily = NotoSansArabicFontFamily) },
+                                    text = { Text("${stringResource(R.string.text_encoding_label)}: ${encodingLabel(encodingChoice)}", fontFamily = NotoSansArabicFontFamily) },
                                     enabled = !isDirty,
                                     onClick = { showMoreMenu = false; showEncodingMenu = true },
                                 )
@@ -503,7 +505,7 @@ fun TextViewerScreen(
                             DropdownMenu(expanded = showEncodingMenu, onDismissRequest = { showEncodingMenu = false }) {
                                 TextEncodingChoice.entries.forEach { choice ->
                                     DropdownMenuItem(
-                                        text = { Text(choice.label, fontFamily = NotoSansArabicFontFamily) },
+                                        text = { Text(encodingLabel(choice), fontFamily = NotoSansArabicFontFamily) },
                                         trailingIcon = { if (choice == encodingChoice) Icon(Icons.Rounded.Check, null) },
                                         onClick = { showEncodingMenu = false; encodingChoice = choice },
                                     )
@@ -574,7 +576,7 @@ fun TextViewerScreen(
                             ) {
                                 if (searchQuery.isEmpty()) {
                                     Text(
-                                        text = "بحث داخل النص…",
+                                        text = stringResource(R.string.ui_search_text),
                                         fontFamily = NotoSansArabicFontFamily,
                                         fontSize = 13.sp,
                                         color = appColors.textSecondary,
@@ -609,7 +611,7 @@ fun TextViewerScreen(
                                     enabled = matchLineIndices.isNotEmpty(),
                                     modifier = Modifier.size(36.dp),
                                 ) {
-                                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "النتيجة السابقة")
+                                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = stringResource(R.string.ui_previous_result))
                                 }
                                 IconButton(
                                     onClick = {
@@ -621,7 +623,7 @@ fun TextViewerScreen(
                                     enabled = matchLineIndices.isNotEmpty(),
                                     modifier = Modifier.size(36.dp),
                                 ) {
-                                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "النتيجة التالية")
+                                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = stringResource(R.string.ui_next_result))
                                 }
                             }
                             IconButton(
@@ -682,7 +684,7 @@ fun TextViewerScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "يبدو أن هذا الملف يحتوي على بيانات ثنائية غير نصية.",
+                        text = stringResource(R.string.ui_binary_file),
                         fontFamily = NotoSansArabicFontFamily,
                         fontSize = 12.sp,
                         color = appColors.textPrimary,
@@ -708,7 +710,7 @@ fun TextViewerScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "معاينة محدودة (${FileFormatters.formatSize(doc.loadedBytes.toLong())} من ${FileFormatters.formatSize(doc.totalBytes)}) حفاظاً على الذاكرة",
+                        text = stringResource(R.string.ui_limited_text_preview, FileFormatters.formatSize(doc.loadedBytes.toLong()), FileFormatters.formatSize(doc.totalBytes)),
                         fontFamily = NotoSansArabicFontFamily,
                         fontSize = 11.5.sp,
                         color = appColors.textSecondary,
@@ -716,7 +718,7 @@ fun TextViewerScreen(
                     )
                     if (maxLoadBytes < TextViewerUtils.EXTENDED_MAX_BYTES) {
                         TextButton(onClick = { maxLoadBytes = TextViewerUtils.EXTENDED_MAX_BYTES }) {
-                            Text("تحميل حتى 1 MB", fontFamily = NotoSansArabicFontFamily, fontSize = 11.5.sp)
+                            Text(stringResource(R.string.ui_load_preview), fontFamily = NotoSansArabicFontFamily, fontSize = 11.5.sp)
                         }
                     }
                 }
@@ -729,9 +731,9 @@ fun TextViewerScreen(
                         CircularProgressIndicator(color = appColors.activeAccent)
                     }
                 }
-                doc?.errorMessage != null -> {
+                doc?.errorMessageRes != null -> {
                     Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                        Text(doc.errorMessage, fontFamily = NotoSansArabicFontFamily, color = appColors.textSecondary)
+                        Text(stringResource(doc.errorMessageRes), fontFamily = NotoSansArabicFontFamily, color = appColors.textSecondary)
                     }
                 }
                 isEditMode -> {
@@ -745,7 +747,7 @@ fun TextViewerScreen(
                     Box(modifier = baseModifier) {
                         if (editorValue.text.isEmpty()) {
                             Text(
-                                text = "ابدأ الكتابة هنا…",
+                                text = stringResource(R.string.ui_start_typing),
                                 fontFamily = NotoSansArabicFontFamily,
                                 fontSize = fontSizeSp.sp,
                                 color = appColors.textSecondary,
@@ -777,7 +779,7 @@ fun TextViewerScreen(
                 }
                 lines.isEmpty() -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("(ملف فارغ)", fontFamily = NotoSansArabicFontFamily, color = appColors.textSecondary)
+                        Text(stringResource(R.string.ui_empty_file), fontFamily = NotoSansArabicFontFamily, color = appColors.textSecondary)
                     }
                 }
                 else -> {
@@ -921,3 +923,6 @@ private fun estimateLineOffset(text: String, lineIndex: Int): Int {
     }
     return 0
 }
+@Composable
+private fun encodingLabel(choice: TextEncodingChoice): String =
+    if (choice == TextEncodingChoice.AUTO) stringResource(R.string.ui_automatic) else choice.label

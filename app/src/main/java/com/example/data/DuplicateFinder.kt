@@ -1,5 +1,9 @@
 package com.example.data
 
+import android.content.Context
+import androidx.annotation.StringRes
+import com.example.R
+import com.example.util.AppLanguage
 import com.example.model.DuplicateDeletionValidation
 import com.example.model.DuplicateFileEntry
 import com.example.model.DuplicateGroup
@@ -16,7 +20,11 @@ import java.security.MessageDigest
 
 class DuplicateFinder(
     private val io: FileIoAdapter = LocalFileIoAdapter(),
+    private val messageContext: Context? = null,
 ) {
+    private fun message(@StringRes id: Int, fallback: String): String =
+        messageContext?.let { AppLanguage.localizedContext(it).getString(id) } ?: fallback
+
     companion object {
         private const val PARTIAL_CHUNK_BYTES = 8 * 1024 // 8 KB head + 8 KB tail
         private const val SMALL_FILE_THRESHOLD = PARTIAL_CHUNK_BYTES * 2L
@@ -46,7 +54,7 @@ class DuplicateFinder(
             }
             val rootFile = File(root.path)
             if (!root.isAccessible || !io.exists(rootFile) || !io.isDirectory(rootFile) || !io.canRead(rootFile)) {
-                inaccessible.add(InaccessibleLocation(root.path, "وحدة التخزين غير متاحة للقراءة"))
+                inaccessible.add(InaccessibleLocation(root.path, message(R.string.engine_duplicate_root, "وحدة التخزين غير متاحة للقراءة")))
                 continue
             }
 
@@ -64,7 +72,7 @@ class DuplicateFinder(
                 }
                 val children = io.listFilesStrict(dir)
                 if (children == null) {
-                    inaccessible.add(InaccessibleLocation(dirPath, "تعذر قراءة محتويات المجلد"))
+                    inaccessible.add(InaccessibleLocation(dirPath, message(R.string.engine_scan_dir_contents, "تعذر قراءة محتويات المجلد")))
                     continue
                 }
                 for (child in children) {
@@ -298,7 +306,7 @@ class DuplicateFinder(
                 if (keptOne == null) {
                     // None of the files in this group are verifiable anymore; skip all
                     for (entry in selectedInGroup) {
-                        skippedChangedOrMissing.add(entry to "لا توجد نسخة سليمة مؤكدة للحفاظ عليها")
+                        skippedChangedOrMissing.add(entry to message(R.string.engine_duplicate_no_copy, "لا توجد نسخة سليمة مؤكدة للحفاظ عليها"))
                     }
                     emptyList()
                 } else {
@@ -327,24 +335,24 @@ class DuplicateFinder(
     private fun verifyEntryMatchesDisk(entry: DuplicateFileEntry, isCancelled: () -> Boolean): String? {
         val file = File(entry.path)
         if (!io.exists(file) || !io.isFile(file)) {
-            return "تم حذف الملف أو نقله بعد الفحص"
+            return message(R.string.engine_duplicate_gone, "تم حذف الملف أو نقله بعد الفحص")
         }
         val currentSize = io.length(file)
         if (currentSize != entry.sizeBytes) {
-            return "تغيّر حجم الملف بعد الفحص"
+            return message(R.string.engine_duplicate_size, "تغيّر حجم الملف بعد الفحص")
         }
         val currentMod = io.lastModified(file)
         if (currentMod != entry.lastModifiedMillis) {
             // Re-hash even if timestamp changed, or reject if content differs
-            val currentSha = io.computeSha256(file, isCancelled) ?: return "تعذر التحقق من بصمة الملف"
+            val currentSha = io.computeSha256(file, isCancelled) ?: return message(R.string.engine_duplicate_hash, "تعذر التحقق من بصمة الملف")
             if (!currentSha.equals(entry.sha256, ignoreCase = true)) {
-                return "تغيّر محتوى الملف بعد الفحص"
+                return message(R.string.engine_duplicate_contents, "تغيّر محتوى الملف بعد الفحص")
             }
-            return "تغيّر تاريخ تعديل الملف بعد الفحص"
+            return message(R.string.engine_duplicate_date, "تغيّر تاريخ تعديل الملف بعد الفحص")
         }
-        val currentSha = io.computeSha256(file, isCancelled) ?: return "تعذر التحقق من بصمة الملف"
+        val currentSha = io.computeSha256(file, isCancelled) ?: return message(R.string.engine_duplicate_hash, "تعذر التحقق من بصمة الملف")
         if (!currentSha.equals(entry.sha256, ignoreCase = true)) {
-            return "تغيّر محتوى الملف بعد الفحص"
+            return message(R.string.engine_duplicate_contents, "تغيّر محتوى الملف بعد الفحص")
         }
         return null
     }

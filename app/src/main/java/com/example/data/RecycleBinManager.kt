@@ -1,5 +1,9 @@
 package com.example.data
 
+import android.content.Context
+import androidx.annotation.StringRes
+import com.example.R
+import com.example.util.AppLanguage
 import android.os.Build
 import com.example.model.ItemFailure
 import com.example.model.OperationErrorCode
@@ -25,7 +29,11 @@ import java.util.UUID
 class RecycleBinManager(
     private val io: FileIoAdapter = LocalFileIoAdapter(),
     private val syncMetadataWrites: Boolean = true,
+    private val messageContext: Context? = null,
 ) {
+    private fun message(@StringRes id: Int, fallback: String, vararg args: Any): String =
+        messageContext?.let { AppLanguage.localizedContext(it).getString(id, *args) } ?: fallback
+
     companion object {
         const val TRASH_DIR_NAME = ".sfm_trash"
         private const val METADATA_DIR_NAME = ".metadata"
@@ -127,7 +135,7 @@ class RecycleBinManager(
                     ItemFailure(
                         path = rawPath,
                         name = src.name,
-                        reason = "لا يمكن نقل سلة المحذوفات أو محتوياتها إلى السلة",
+                        reason = message(R.string.trash_engine_self, "لا يمكن نقل سلة المحذوفات أو محتوياتها إلى السلة"),
                         errorCode = OperationErrorCode.SELF_OR_DESCENDANT,
                     )
                 )
@@ -139,7 +147,7 @@ class RecycleBinManager(
                     ItemFailure(
                         path = rawPath,
                         name = src.name,
-                        reason = "لا يمكن حذف المجلد الجذري المحمي",
+                        reason = message(R.string.trash_engine_protected_root, "لا يمكن حذف المجلد الجذري المحمي"),
                         errorCode = OperationErrorCode.PROTECTED_ROOT,
                     )
                 )
@@ -151,7 +159,7 @@ class RecycleBinManager(
                     ItemFailure(
                         path = rawPath,
                         name = src.name,
-                        reason = "تم رفض العملية على الرابط الرمزي لأسباب أمنية",
+                        reason = message(R.string.trash_engine_symlink, "تم رفض العملية على الرابط الرمزي لأسباب أمنية"),
                         errorCode = OperationErrorCode.SYMLINK_UNSUPPORTED,
                     )
                 )
@@ -163,7 +171,7 @@ class RecycleBinManager(
                     ItemFailure(
                         path = rawPath,
                         name = src.name,
-                        reason = "العنصر غير موجود",
+                        reason = message(R.string.trash_engine_missing, "العنصر غير موجود"),
                         errorCode = OperationErrorCode.FILE_NOT_FOUND,
                     )
                 )
@@ -198,7 +206,7 @@ class RecycleBinManager(
                     ItemFailure(
                         path = rawPath,
                         name = src.name,
-                        reason = "لا يمكن حذف وحدة التخزين نفسها",
+                        reason = message(R.string.trash_engine_storage_volume, "لا يمكن حذف وحدة التخزين نفسها"),
                         errorCode = OperationErrorCode.PROTECTED_ROOT,
                     )
                 )
@@ -243,7 +251,7 @@ class RecycleBinManager(
                     ItemFailure(
                         path = rawPath,
                         name = src.name,
-                        reason = "تعذر حفظ بيانات السلة: ${e.message ?: "خطأ"}",
+                        reason = message(R.string.trash_engine_metadata_write, "تعذر حفظ بيانات السلة: ${e.message ?: "خطأ"}"),
                         errorCode = OperationErrorCode.JOURNAL_FAILURE,
                     )
                 )
@@ -261,7 +269,7 @@ class RecycleBinManager(
                     ItemFailure(
                         path = rawPath,
                         name = src.name,
-                        reason = "تعذر نقل العنصر إلى سلة المحذوفات وتم الحفاظ على الملف الأصلي",
+                        reason = message(R.string.trash_engine_move_preserved, "تعذر نقل العنصر إلى سلة المحذوفات وتم الحفاظ على الملف الأصلي"),
                         errorCode = OperationErrorCode.WRITE_FAILURE,
                     )
                 )
@@ -279,7 +287,7 @@ class RecycleBinManager(
                     ItemFailure(
                         path = rawPath,
                         name = src.name,
-                        reason = "تعذر تأكيد سجل سلة المحذوفات: ${e.message ?: "خطأ"}",
+                        reason = message(R.string.trash_engine_metadata_confirm, "تعذر تأكيد سجل سلة المحذوفات: ${e.message ?: "خطأ"}"),
                         errorCode = OperationErrorCode.JOURNAL_FAILURE,
                     )
                 )
@@ -300,7 +308,7 @@ class RecycleBinManager(
                         ItemFailure(
                             path = rawPath,
                             name = src.name,
-                            reason = "تعذر إزالة الملف الأصلي بعد النسخ الآمن",
+                            reason = message(R.string.trash_engine_original_remove, "تعذر إزالة الملف الأصلي بعد النسخ الآمن"),
                             errorCode = OperationErrorCode.DELETE_FAILED,
                         )
                     )
@@ -346,7 +354,7 @@ class RecycleBinManager(
                     ItemFailure(
                         path = entry.originalPath,
                         name = entry.originalName,
-                        reason = "ملف السلة غير موجود أو تم فصله",
+                        reason = message(R.string.trash_engine_payload_missing, "ملف السلة غير موجود أو تم فصله"),
                         errorCode = OperationErrorCode.FILE_NOT_FOUND,
                     )
                 )
@@ -358,7 +366,7 @@ class RecycleBinManager(
                     ItemFailure(
                         path = entry.originalPath,
                         name = entry.originalName,
-                        reason = "تعارض نوع العنصر داخل سلة المحذوفات",
+                        reason = message(R.string.trash_engine_type_mismatch, "تعارض نوع العنصر داخل سلة المحذوفات"),
                         errorCode = OperationErrorCode.TYPE_MISMATCH,
                     )
                 )
@@ -376,7 +384,7 @@ class RecycleBinManager(
                         ItemFailure(
                             path = entry.originalPath,
                             name = entry.originalName,
-                            reason = "تعذر قراءة أو التحقق من بصمة الملف داخل السلة",
+                            reason = message(R.string.trash_engine_fingerprint_read, "تعذر قراءة أو التحقق من بصمة الملف داخل السلة"),
                             errorCode = OperationErrorCode.READ_FAILURE,
                         )
                     )
@@ -387,7 +395,7 @@ class RecycleBinManager(
                         ItemFailure(
                             path = entry.originalPath,
                             name = entry.originalName,
-                            reason = "فشل التحقق من سلامة الملف داخل سلة المحذوفات (عدم تطابق SHA-256)",
+                            reason = message(R.string.trash_engine_fingerprint_mismatch, "فشل التحقق من سلامة الملف داخل سلة المحذوفات (عدم تطابق SHA-256)"),
                             errorCode = OperationErrorCode.VERIFICATION_FAILED,
                         )
                     )
@@ -409,7 +417,7 @@ class RecycleBinManager(
                         ItemFailure(
                             path = entry.originalPath,
                             name = entry.originalName,
-                            reason = "تعذر قراءة محتويات المجلد أو يحتوي على رابط رمزي غير آمن داخل السلة",
+                            reason = message(R.string.trash_engine_folder_unreadable, "تعذر قراءة محتويات المجلد أو يحتوي على رابط رمزي غير آمن داخل السلة"),
                             errorCode = OperationErrorCode.VERIFICATION_FAILED,
                         )
                     )
@@ -429,7 +437,7 @@ class RecycleBinManager(
                             ItemFailure(
                                 path = entry.originalPath,
                                 name = entry.originalName,
-                                reason = "لم يتم تحديد مجلد الاستعادة البديل",
+                                reason = message(R.string.trash_engine_alternative_missing, "لم يتم تحديد مجلد الاستعادة البديل"),
                                 errorCode = OperationErrorCode.DEST_UNAVAILABLE,
                             )
                         )
@@ -444,7 +452,7 @@ class RecycleBinManager(
                     ItemFailure(
                         path = targetFile.absolutePath,
                         name = entry.originalName,
-                        reason = "لا يمكن الاستعادة إلى داخل سلة المحذوفات",
+                        reason = message(R.string.trash_engine_restore_to_bin, "لا يمكن الاستعادة إلى داخل سلة المحذوفات"),
                         errorCode = OperationErrorCode.SELF_OR_DESCENDANT,
                     )
                 )
@@ -457,7 +465,7 @@ class RecycleBinManager(
                     ItemFailure(
                         path = targetFile.absolutePath,
                         name = entry.originalName,
-                        reason = "وجهة الاستعادة غير متاحة أو غير قابلة للكتابة",
+                        reason = message(R.string.trash_engine_restore_destination, "وجهة الاستعادة غير متاحة أو غير قابلة للكتابة"),
                         errorCode = OperationErrorCode.DEST_UNAVAILABLE,
                     )
                 )
@@ -527,7 +535,7 @@ class RecycleBinManager(
                     ItemFailure(
                         path = targetFile.absolutePath,
                         name = entry.originalName,
-                        reason = "تعذر حفظ سجل الاستعادة الآمن قبل تعديل الوجهة: ${e.message ?: "خطأ"}",
+                        reason = message(R.string.trash_engine_restore_journal, "تعذر حفظ سجل الاستعادة الآمن قبل تعديل الوجهة: ${e.message ?: "خطأ"}"),
                         errorCode = OperationErrorCode.JOURNAL_FAILURE,
                     )
                 )
@@ -544,7 +552,7 @@ class RecycleBinManager(
                         ItemFailure(
                             path = targetFile.absolutePath,
                             name = entry.originalName,
-                            reason = "تعذر أخذ نسخة احتياطية آمنة قبل الاستبدال",
+                            reason = message(R.string.trash_engine_restore_backup, "تعذر أخذ نسخة احتياطية آمنة قبل الاستبدال"),
                             errorCode = OperationErrorCode.BACKUP_RESTORE_FAILED,
                         )
                     )
@@ -574,7 +582,7 @@ class RecycleBinManager(
                         ItemFailure(
                             path = targetFile.absolutePath,
                             name = entry.originalName,
-                            reason = "فشل التحقق من سلامة الملف المستعاد وتم الإبقاء على النسخ المتاحة",
+                            reason = message(R.string.trash_engine_restore_verify, "فشل التحقق من سلامة الملف المستعاد وتم الإبقاء على النسخ المتاحة"),
                             errorCode = OperationErrorCode.VERIFICATION_FAILED,
                         )
                     )
@@ -599,9 +607,9 @@ class RecycleBinManager(
                         path = targetFile.absolutePath,
                         name = entry.originalName,
                         reason = if (backupRestored) {
-                            "فشلت عملية الاستعادة مع الحفاظ على العنصر في السلة والوجهة"
+                            message(R.string.trash_engine_restore_rollback, "فشلت عملية الاستعادة مع الحفاظ على العنصر في السلة والوجهة")
                         } else {
-                            "فشلت عملية الاستعادة وتعذر إرجاع النسخة الاحتياطية؛ تم الإبقاء على جميع الملفات"
+                            message(R.string.trash_engine_restore_rollback_failed, "فشلت عملية الاستعادة وتعذر إرجاع النسخة الاحتياطية؛ تم الإبقاء على جميع الملفات")
                         },
                         errorCode = if (backupRestored) OperationErrorCode.WRITE_FAILURE else OperationErrorCode.BACKUP_RESTORE_FAILED,
                     )
@@ -647,7 +655,7 @@ class RecycleBinManager(
                 ItemFailure(
                     path = "",
                     name = "",
-                    reason = "يتطلب الحذف النهائي تأكيداً صريحاً من المستخدم",
+                    reason = message(R.string.trash_engine_confirm_delete, "يتطلب الحذف النهائي تأكيداً صريحاً من المستخدم"),
                     errorCode = OperationErrorCode.PERMISSION_DENIED,
                 )
             )
@@ -672,7 +680,7 @@ class RecycleBinManager(
                     ItemFailure(
                         path = entry.trashPath,
                         name = entry.originalName,
-                        reason = "تعذر حذف العنصر نهائياً من السلة",
+                        reason = message(R.string.trash_engine_delete_failed, "تعذر حذف العنصر نهائياً من السلة"),
                         errorCode = OperationErrorCode.DELETE_FAILED,
                     )
                 )
@@ -691,7 +699,7 @@ class RecycleBinManager(
                 ItemFailure(
                     path = "",
                     name = "",
-                    reason = "يتطلب تفريغ سلة المحذوفات تأكيداً صريحاً من المستخدم",
+                    reason = message(R.string.trash_engine_confirm_empty, "يتطلب تفريغ سلة المحذوفات تأكيداً صريحاً من المستخدم"),
                     errorCode = OperationErrorCode.PERMISSION_DENIED,
                 )
             )
@@ -735,7 +743,7 @@ class RecycleBinManager(
                             backupEntry
                         } else {
                             // Corrupted or unreadable metadata with no recoverable backup: preserve without deleting
-                            warnings.add("تعذر قراءة سجل سلة المحذوفات التالف: $id")
+                            warnings.add(message(R.string.trash_engine_corrupt_record, "تعذر قراءة سجل سلة المحذوفات التالف: $id", id))
                             ambiguous++
                             trashDir.listFiles()?.forEach { child ->
                                 if (child.name.startsWith("${id}_")) referencedTrashNames.add(child.name)
@@ -757,7 +765,7 @@ class RecycleBinManager(
                                     rolledBack++
                                 } else {
                                     referencedTrashNames.add(trashFile.name)
-                                    warnings.add("تعذر التحقق من الملف الأصلي؛ تم الإبقاء على نسخة السلة: ${entry.originalName}")
+                                    warnings.add(message(R.string.trash_engine_original_unverified, "تعذر التحقق من الملف الأصلي؛ تم الإبقاء على نسخة السلة: ${entry.originalName}", entry.originalName))
                                     ambiguous++
                                 }
                             } else if (io.exists(trashFile)) {
@@ -803,7 +811,7 @@ class RecycleBinManager(
                                         if (trashExists) referencedTrashNames.add(trashFile.name)
                                         rolledBack++
                                     } else {
-                                        warnings.add("تعذرت استعادة النسخة الاحتياطية عند مقاطعة الاسترجاع: ${entry.originalName}")
+                                        warnings.add(message(R.string.trash_engine_interrupted_restore, "تعذرت استعادة النسخة الاحتياطية عند مقاطعة الاسترجاع: ${entry.originalName}", entry.originalName))
                                         if (trashExists) referencedTrashNames.add(trashFile.name)
                                         ambiguous++
                                     }
@@ -816,14 +824,14 @@ class RecycleBinManager(
                                         removeMetadata(metaDir, entry.id)
                                         recovered++
                                     } else {
-                                        warnings.add("تعذر إتمام تنظيف بقايا الاستعادة الآمنة: ${entry.originalName}")
+                                        warnings.add(message(R.string.trash_engine_restore_cleanup, "تعذر إتمام تنظيف بقايا الاستعادة الآمنة: ${entry.originalName}", entry.originalName))
                                         if (io.exists(trashFile)) referencedTrashNames.add(trashFile.name)
                                         ambiguous++
                                     }
                                 }
                                 targetExists && !targetVerified -> {
                                     if (backupExists && trashExists) {
-                                        warnings.add("تعارض أو عدم تطابق البصمة أثناء استعادة النسخة الاحتياطية: ${entry.originalName}")
+                                        warnings.add(message(R.string.trash_engine_backup_conflict, "تعارض أو عدم تطابق البصمة أثناء استعادة النسخة الاحتياطية: ${entry.originalName}", entry.originalName))
                                         referencedTrashNames.add(trashFile.name)
                                         ambiguous++
                                     } else if (!backupExists && entry.restoreIsReplace && trashExists) {
@@ -835,7 +843,7 @@ class RecycleBinManager(
                                         rolledBack++
                                     } else {
                                         // Destination mismatch with no conflict backup: preserve both destination and trash payload
-                                        warnings.add("عدم تطابق SHA-256 أو المحتوى عند الاستعادة؛ تم الإبقاء على الوجهة ونسخة السلة: ${entry.originalName}")
+                                        warnings.add(message(R.string.trash_engine_restore_mismatch, "عدم تطابق SHA-256 أو المحتوى عند الاستعادة؛ تم الإبقاء على الوجهة ونسخة السلة: ${entry.originalName}", entry.originalName))
                                         if (trashExists) referencedTrashNames.add(trashFile.name)
                                         ambiguous++
                                     }
@@ -876,7 +884,7 @@ class RecycleBinManager(
                         if (deleteRecursivelyBestEffort(child)) {
                             cleanedOrphans++
                         } else {
-                            warnings.add("تعذر تنظيف ملف يتيم: ${child.name}")
+                            warnings.add(message(R.string.trash_engine_orphan, "تعذر تنظيف ملف يتيم: ${child.name}", child.name))
                         }
                     }
                 }

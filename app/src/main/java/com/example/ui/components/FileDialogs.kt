@@ -1,5 +1,14 @@
 package com.example.ui.components
 
+import androidx.compose.ui.res.pluralStringResource
+
+import androidx.compose.ui.unit.LayoutDirection
+
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalContext
+
+import androidx.core.text.BidiFormatter
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,6 +79,7 @@ import com.example.ui.theme.LocalAppColors
 import com.example.ui.theme.NotoSansArabicFontFamily
 import com.example.ui.theme.RobotoFontFamily
 import com.example.util.FileFormatters
+import com.example.util.OperationMessageLocalizer
 import com.example.viewmodel.NewDocumentKind
 
 @Composable
@@ -183,7 +193,7 @@ fun RenameItemDialog(
                 OutlinedTextField(
                     value = fieldValue,
                     onValueChange = { fieldValue = it },
-                    label = { Text("الاسم الجديد", fontFamily = NotoSansArabicFontFamily) },
+                    label = { Text(stringResource(R.string.ui_new_name), fontFamily = NotoSansArabicFontFamily) },
                     isError = validation is RenameValidationResult.Invalid,
                     singleLine = true,
                     modifier = Modifier
@@ -246,9 +256,9 @@ fun ConfirmDeleteDialog(
 ) {
     val appColors = LocalAppColors.current
     val message = if (count == 1 && singleName != null) {
-        "هل تريد حذف \"$singleName\" نهائياً؟"
+        stringResource(R.string.ui_delete_named, BidiFormatter.getInstance(LocalLayoutDirection.current == LayoutDirection.Rtl).unicodeWrap(singleName))
     } else {
-        "هل تريد حذف $count عناصر محددة نهائياً؟"
+        pluralStringResource(R.plurals.ui_confirm_permanent_delete, count, count)
     }
 
     AlertDialog(
@@ -256,7 +266,7 @@ fun ConfirmDeleteDialog(
         containerColor = appColors.listSurface,
         title = {
             Text(
-                text = "تأكيد الحذف",
+                text = stringResource(R.string.ui_confirm_delete),
                 fontFamily = NotoSansArabicFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 17.sp,
@@ -321,7 +331,7 @@ fun OperationProgressDialog(
                 text = if (progress.isCancelling) {
                     stringResource(R.string.op_cancelling)
                 } else {
-                    "جاري ${progress.operationType.labelAr}…"
+                    OperationMessageLocalizer.progressLabel(LocalContext.current, progress.operationType)
                 },
                 fontFamily = NotoSansArabicFontFamily,
                 fontWeight = FontWeight.SemiBold,
@@ -370,7 +380,7 @@ fun OperationProgressDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "${progress.processedFiles} / ${progress.totalFiles} ملف",
+                        text = stringResource(R.string.ui_files_progress, progress.processedFiles, progress.totalFiles),
                         fontFamily = NotoSansArabicFontFamily,
                         fontSize = 12.sp,
                         color = appColors.textSecondary,
@@ -471,13 +481,13 @@ fun ConflictResolutionDialog(
                     color = appColors.activeAccent,
                 )
                 ConflictInfoBox(
-                    heading = "المصدر",
+                    heading = stringResource(R.string.ui_source),
                     sizeBytes = conflict.sourceSizeBytes,
                     isDir = conflict.sourceIsDirectory,
                     modifiedMillis = conflict.sourceLastModified,
                 )
                 ConflictInfoBox(
-                    heading = "الموجود في الوجهة",
+                    heading = stringResource(R.string.ui_existing_destination),
                     sizeBytes = conflict.destinationSizeBytes,
                     isDir = conflict.destinationIsDirectory,
                     modifiedMillis = conflict.destinationLastModified,
@@ -517,7 +527,7 @@ fun ConflictResolutionDialog(
                         modifier = Modifier.fillMaxWidth().testTag("conflict_replace_button"),
                     ) {
                         Text(
-                            text = if (conflict.conflictType == ConflictType.DIRECTORY_EXISTS) "دمج واستبدال"
+                            text = if (conflict.conflictType == ConflictType.DIRECTORY_EXISTS) stringResource(R.string.ui_merge_replace)
                             else stringResource(R.string.conflict_replace),
                             fontFamily = NotoSansArabicFontFamily,
                             color = Color.White,
@@ -579,7 +589,7 @@ private fun ConflictInfoBox(
             color = appColors.textSecondary,
         )
         Text(
-            text = if (isDir) "مجلد • ${FileFormatters.formatDate(modifiedMillis)}"
+            text = if (isDir) stringResource(R.string.ui_folder_modified, FileFormatters.formatDate(modifiedMillis))
             else "${FileFormatters.formatSize(sizeBytes)} • ${FileFormatters.formatDate(modifiedMillis)}",
             fontFamily = NotoSansArabicFontFamily,
             fontSize = 12.5.sp,
@@ -629,7 +639,7 @@ fun BatchResultDialog(
                     color = appColors.textPrimary,
                 )
                 Text(
-                    text = "المجموع: ${result.totalRequested} • نجح: ${result.succeededPaths.size} • تخطي: ${result.skippedPaths.size} • فشل: ${result.failedItems.size} • ملغى: ${result.cancelledPaths.size}",
+                    text = stringResource(R.string.ui_operation_counts, result.totalRequested, result.succeededPaths.size, result.skippedPaths.size, result.failedItems.size, result.cancelledPaths.size),
                     fontFamily = NotoSansArabicFontFamily,
                     fontSize = 12.sp,
                     color = appColors.textSecondary,
@@ -638,9 +648,9 @@ fun BatchResultDialog(
                     HorizontalDivider(color = appColors.divider)
                     Text(
                         text = if (result.operationType == OperationType.COPY) {
-                            "عناصر غير مكتملة أو تم تخطيها:"
+                            stringResource(R.string.ui_incomplete_or_skipped)
                         } else {
-                            "عناصر نُسخت ولم يُحذف مصدرها:"
+                            stringResource(R.string.ui_copied_source_retained)
                         },
                         fontFamily = NotoSansArabicFontFamily,
                         fontWeight = FontWeight.SemiBold,
@@ -659,7 +669,7 @@ fun BatchResultDialog(
                 if (result.failedItems.isNotEmpty()) {
                     HorizontalDivider(color = appColors.divider)
                     Text(
-                        text = "أسباب الفشل:",
+                        text = stringResource(R.string.ui_failure_reasons),
                         fontFamily = NotoSansArabicFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 12.5.sp,
@@ -678,7 +688,7 @@ fun BatchResultDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("حسناً", fontFamily = NotoSansArabicFontFamily, color = appColors.activeAccent)
+                Text(stringResource(R.string.ui_ok), fontFamily = NotoSansArabicFontFamily, color = appColors.activeAccent)
             }
         },
     )
@@ -700,7 +710,7 @@ fun RecoveryReportDialog(
         containerColor = appColors.listSurface,
         title = {
             Text(
-                text = "استرداد العمليات المتوقفة",
+                text = stringResource(R.string.ui_recover_operations),
                 fontFamily = NotoSansArabicFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 17.sp,
@@ -782,7 +792,7 @@ fun RecoveryReportDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("recovery_dismiss_button"),
             ) {
-                Text("حسناً", fontFamily = NotoSansArabicFontFamily, color = appColors.activeAccent)
+                Text(stringResource(R.string.ui_ok), fontFamily = NotoSansArabicFontFamily, color = appColors.activeAccent)
             }
         },
     )
@@ -799,7 +809,7 @@ fun FilePropertiesDialog(
         containerColor = appColors.listSurface,
         title = {
             Text(
-                text = "تفاصيل العنصر",
+                text = stringResource(R.string.ui_item_details),
                 fontFamily = NotoSansArabicFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 17.sp,
@@ -808,25 +818,25 @@ fun FilePropertiesDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                DetailRow("الاسم", details.item.name, isLtr = true)
-                DetailRow("المسار", details.item.path, isLtr = true)
-                DetailRow("الحجم", "${FileFormatters.formatSize(details.totalSizeBytes)} (${details.totalSizeBytes} B)")
+                DetailRow(stringResource(R.string.ui_name), details.item.name, isLtr = true)
+                DetailRow(stringResource(R.string.ui_path), details.item.path, isLtr = true)
+                DetailRow(stringResource(R.string.ui_size), "${FileFormatters.formatSize(details.totalSizeBytes)} (${details.totalSizeBytes} B)")
                 if (details.item.isDirectory) {
-                    DetailRow("المحتوى", "${details.folderCount} مجلد، ${details.fileCount} ملف")
+                    DetailRow(stringResource(R.string.ui_contents), stringResource(R.string.ui_folder_details_count, details.folderCount, details.fileCount))
                 } else {
-                    DetailRow("النوع", details.mimeType, isLtr = true)
+                    DetailRow(stringResource(R.string.ui_type), details.mimeType, isLtr = true)
                 }
-                DetailRow("آخر تعديل", FileFormatters.formatDate(details.item.lastModifiedMillis))
+                DetailRow(stringResource(R.string.ui_last_modified), FileFormatters.formatDate(details.item.lastModifiedMillis))
                 val perms = buildString {
-                    append(if (details.item.isReadable) "قراءة " else "")
-                    append(if (details.item.isWritable) "• كتابة" else "• للقراءة فقط")
+                    append(if (details.item.isReadable) stringResource(R.string.ui_read_access) + " • " else "")
+                    append(if (details.item.isWritable) stringResource(R.string.ui_write_access) else stringResource(R.string.ui_read_only))
                 }
-                DetailRow("الصلاحيات", perms)
+                DetailRow(stringResource(R.string.ui_permissions), perms)
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("إغلاق", fontFamily = NotoSansArabicFontFamily, color = appColors.activeAccent)
+                Text(stringResource(R.string.ui_close), fontFamily = NotoSansArabicFontFamily, color = appColors.activeAccent)
             }
         },
     )
@@ -871,7 +881,7 @@ fun SortOptionsDialog(
         containerColor = appColors.listSurface,
         title = {
             Text(
-                text = "ترتيب الملفات (${if (paneId == PaneId.A) "اللوحة A" else "اللوحة B"})",
+                text = stringResource(R.string.ui_sort_pane, paneId.name),
                 fontFamily = NotoSansArabicFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 17.sp,
@@ -895,7 +905,12 @@ fun SortOptionsDialog(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = field.labelAr,
+                            text = stringResource(when (field) {
+                                SortField.NAME -> R.string.ui_name
+                                SortField.SIZE -> R.string.ui_size
+                                SortField.DATE -> R.string.ui_last_modified
+                                SortField.TYPE -> R.string.ui_type
+                            }),
                             fontFamily = NotoSansArabicFontFamily,
                             fontSize = 14.sp,
                             color = appColors.textPrimary,
@@ -921,7 +936,7 @@ fun SortOptionsDialog(
                                 colors = RadioButtonDefaults.colors(selectedColor = appColors.activeAccent),
                             )
                             Text(
-                                text = order.labelAr,
+                                text = stringResource(if (order == SortOrder.ASC) R.string.ui_sort_ascending else R.string.ui_sort_descending),
                                 fontFamily = NotoSansArabicFontFamily,
                                 fontSize = 13.5.sp,
                                 color = appColors.textPrimary,
@@ -944,7 +959,7 @@ fun SortOptionsDialog(
                             colors = CheckboxDefaults.colors(checkedColor = appColors.activeAccent),
                         )
                         Text(
-                            text = "تطبيق الترتيب على اللوحتين (A و B)",
+                            text = stringResource(R.string.ui_apply_both_panes),
                             fontFamily = NotoSansArabicFontFamily,
                             fontSize = 13.sp,
                             color = appColors.textPrimary,
@@ -961,7 +976,7 @@ fun SortOptionsDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = appColors.activeAccent),
             ) {
-                Text("تطبيق", fontFamily = NotoSansArabicFontFamily, color = Color.White)
+                Text(stringResource(R.string.ui_apply), fontFamily = NotoSansArabicFontFamily, color = Color.White)
             }
         },
         dismissButton = {
@@ -981,8 +996,8 @@ fun ConfirmCrossPaneTransferDialog(
     val appColors = LocalAppColors.current
     val count = confirmation.sourcePaths.size
     val firstItemName = confirmation.sourcePaths.firstOrNull()?.substringAfterLast(java.io.File.separatorChar) ?: ""
-    val sourceLabel = if (confirmation.sourcePaneId == PaneId.A) "اللوحة A" else "اللوحة B"
-    val targetLabel = if (confirmation.targetPaneId == PaneId.A) "اللوحة A" else "اللوحة B"
+    val sourceLabel = stringResource(R.string.ui_pane, confirmation.sourcePaneId.name)
+    val targetLabel = stringResource(R.string.ui_pane, confirmation.targetPaneId.name)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1003,9 +1018,9 @@ fun ConfirmCrossPaneTransferDialog(
             ) {
                 Text(
                     text = if (count == 1 && firstItemName.isNotEmpty()) {
-                        "سيتم نقل \"$firstItemName\" من $sourceLabel إلى $targetLabel وحذفه من المسار الأصلي بعد التحقق من السلامة."
+                        stringResource(R.string.ui_move_named, BidiFormatter.getInstance(LocalLayoutDirection.current == LayoutDirection.Rtl).unicodeWrap(firstItemName), sourceLabel, targetLabel)
                     } else {
-                        "سيتم نقل $count عناصر (${FileFormatters.formatSize(confirmation.totalBytes)}) من $sourceLabel إلى $targetLabel وحذفها من المسار الأصلي بعد التحقق من السلامة."
+                        stringResource(R.string.ui_move_selected, count, FileFormatters.formatSize(confirmation.totalBytes), sourceLabel, targetLabel)
                     },
                     fontFamily = NotoSansArabicFontFamily,
                     fontSize = 13.5.sp,
@@ -1019,7 +1034,7 @@ fun ConfirmCrossPaneTransferDialog(
                         .padding(10.dp),
                 ) {
                     Text(
-                        text = "مسار الوجهة ($targetLabel):",
+                        text = stringResource(R.string.ui_destination_path, targetLabel),
                         fontFamily = NotoSansArabicFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 11.5.sp,

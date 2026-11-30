@@ -1,5 +1,8 @@
 package com.example.data
 
+import androidx.annotation.StringRes
+import com.example.R
+import com.example.util.AppLanguage
 import android.app.usage.StorageStatsManager
 import android.content.Context
 import android.content.pm.PackageManager
@@ -24,6 +27,9 @@ class StorageAnalyzer(
     private val io: FileIoAdapter = LocalFileIoAdapter(),
     private val recycleBinManager: RecycleBinManager = RecycleBinManager(io),
 ) {
+    private fun message(context: Context?, @StringRes id: Int, fallback: String): String =
+        context?.let { AppLanguage.localizedContext(it).getString(id) } ?: fallback
+
     companion object {
         private const val MAX_LARGEST_DIRS = 50
         private const val MAX_LARGEST_FILES = 100
@@ -58,7 +64,7 @@ class StorageAnalyzer(
         val (recycleBinBytes, recycleBinCount) = recycleBinManager.getTrashStats(listOf(volume))
 
         if (!volume.isAccessible || !io.exists(rootDir) || !io.isDirectory(rootDir) || !io.canRead(rootDir)) {
-            inaccessible.add(InaccessibleLocation(volume.path, "المجلد غير قابل للقراءة أو غير متاح"))
+            inaccessible.add(InaccessibleLocation(volume.path, message(context, R.string.engine_scan_dir_unavailable, "المجلد غير قابل للقراءة أو غير متاح")))
             return@withContext StorageAnalysisResult(
                 volume = volume,
                 totalVolumeBytes = volume.totalBytes,
@@ -111,7 +117,7 @@ class StorageAnalyzer(
                 }
                 val listed = io.listFilesStrict(frame.dir)
                 if (listed == null) {
-                    inaccessible.add(InaccessibleLocation(pathStr, "تعذر قراءة محتويات المجلد"))
+                    inaccessible.add(InaccessibleLocation(pathStr, message(context, R.string.engine_scan_dir_contents, "تعذر قراءة محتويات المجلد")))
                     stack.removeLast()
                     continue
                 }
@@ -235,7 +241,7 @@ class StorageAnalyzer(
                 isReliable = false,
                 totalAppBytes = 0L,
                 appCount = 0,
-                note = "إحصائيات تخزين التطبيقات الدقيقة تتطلب Android 8.0 أو أحدث",
+                note = message(context, R.string.engine_scan_stats_api, "إحصائيات تخزين التطبيقات الدقيقة تتطلب Android 8.0 أو أحدث"),
             )
         }
         return runCatching {
@@ -266,7 +272,7 @@ class StorageAnalyzer(
                     isReliable = false,
                     totalAppBytes = 0L,
                     appCount = 0,
-                    note = "إحصائيات التطبيقات غير متاحة بدون إذن استخدام التطبيقات",
+                    note = message(context, R.string.engine_scan_stats_perm, "إحصائيات التطبيقات غير متاحة بدون إذن استخدام التطبيقات"),
                 )
             } else {
                 AppStorageSummary(
@@ -281,7 +287,7 @@ class StorageAnalyzer(
                 isReliable = false,
                 totalAppBytes = 0L,
                 appCount = 0,
-                note = "تعذر قراءة إحصائيات تخزين التطبيقات من النظام",
+                note = message(context, R.string.engine_scan_stats_failed, "تعذر قراءة إحصائيات تخزين التطبيقات من النظام"),
             )
         }
     }

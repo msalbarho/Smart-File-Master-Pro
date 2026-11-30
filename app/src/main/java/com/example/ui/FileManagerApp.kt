@@ -1,5 +1,7 @@
 package com.example.ui
 
+import com.example.util.AppLanguage
+
 import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -206,6 +208,7 @@ fun FileManagerApp(
     treeViewModel: TreeViewModel = viewModel(),
     appManagerViewModel: AppManagerViewModel = viewModel(),
     storageAnalyzerViewModel: StorageAnalyzerViewModel = viewModel(),
+    onLanguageChange: (AppLanguage) -> Unit = {},
 ) {
     val context = LocalContext.current
     val settings by explorerViewModel.settings.collectAsStateWithLifecycle()
@@ -403,7 +406,7 @@ fun FileManagerApp(
                 archiveBrowserLoading = true
                 explorerViewModel.listArchiveEntries(target.second, archiveUnlockPassword)
                     .onSuccess { archiveBrowserEntries = it }
-                    .onFailure { archiveBrowserError = it.message ?: "تعذر قراءة محتويات الأرشيف" }
+                    .onFailure { archiveBrowserError = it.message ?: context.getString(R.string.ui_archive_read_error) }
                 archiveBrowserLoading = false
             }
 
@@ -546,7 +549,7 @@ fun FileManagerApp(
                                 .padding(18.dp),
                         ) {
                             Image(
-                                painter = painterResource(id = R.drawable.ic_app_foreground_1795686207803),
+                                painter = painterResource(id = R.drawable.launcher_artwork),
                                 contentDescription = stringResource(R.string.app_name),
                                 modifier = Modifier
                                     .size(52.dp)
@@ -592,7 +595,7 @@ fun FileManagerApp(
                         NavigationDrawerItem(
                             label = {
                                 Text(
-                                    if (isDualPane) "إيقاف وضع النافذتين" else "تفعيل وضع النافذتين (A / B)",
+                                    if (isDualPane) stringResource(R.string.ui_toggle_single_pane) else stringResource(R.string.ui_toggle_dual_pane),
                                     fontFamily = NotoSansArabicFontFamily,
                                 )
                             },
@@ -855,7 +858,7 @@ fun FileManagerApp(
                                                     DropdownMenuItem(
                                                         text = {
                                                             Text(
-                                                                "ترتيب اللوحة ${activePaneId.name} (${activePane.sortField.labelAr})",
+                                                                stringResource(R.string.ui_sort_pane, activePaneId.name),
                                                                 fontFamily = NotoSansArabicFontFamily,
                                                             )
                                                         },
@@ -881,7 +884,7 @@ fun FileManagerApp(
                                                     DropdownMenuItem(
                                                         text = {
                                                             Text(
-                                                                if (settings.showHiddenFiles) "إخفاء الملفات المخفية" else "إظهار الملفات المخفية",
+                                                                if (settings.showHiddenFiles) stringResource(R.string.ui_hide_hidden) else stringResource(R.string.setting_hidden),
                                                                 fontFamily = NotoSansArabicFontFamily,
                                                             )
                                                         },
@@ -891,7 +894,7 @@ fun FileManagerApp(
                                                         },
                                                     )
                                                     DropdownMenuItem(
-                                                        text = { Text("تحديث", fontFamily = NotoSansArabicFontFamily) },
+                                                        text = { Text(stringResource(R.string.ui_refresh), fontFamily = NotoSansArabicFontFamily) },
                                                         leadingIcon = { Icon(Icons.Rounded.Refresh, null) },
                                                         onClick = {
                                                             showExplorerOverflow = false
@@ -973,7 +976,7 @@ fun FileManagerApp(
                                                         },
                                                     )
                                                     DropdownMenuItem(
-                                                        text = { Text("إنهاء وضع التحديد", fontFamily = NotoSansArabicFontFamily) },
+                                                        text = { Text(stringResource(R.string.ui_finish_selection), fontFamily = NotoSansArabicFontFamily) },
                                                         onClick = {
                                                             showSelectionOverflow = false
                                                             explorerViewModel.clearSelection(activePaneId)
@@ -1071,7 +1074,7 @@ fun FileManagerApp(
                                                     onDualDelete = {
                                                         val paths = activePane.selectedPaths.toList()
                                                         if (paths.isEmpty()) {
-                                                            scope.launch { snackbarHostState.showSnackbar("حدد عناصر للحذف") }
+                                                            scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.ui_select_to_delete)) }
                                                         } else if (settings.confirmBeforeDelete) {
                                                             deleteTargets = activePaneId to paths
                                                         } else {
@@ -1084,7 +1087,7 @@ fun FileManagerApp(
                                                         if (item != null) {
                                                             renameTarget = activePaneId to item
                                                         } else {
-                                                            scope.launch { snackbarHostState.showSnackbar("حدد عنصراً واحداً لإعادة التسمية") }
+                                                            scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.ui_select_to_rename)) }
                                                         }
                                                     },
                                                     onDualToggleSelect = {
@@ -1098,7 +1101,7 @@ fun FileManagerApp(
                                                     onSingleSelectionDelete = {
                                                         val paths = activePane.selectedPaths.toList()
                                                         if (paths.isEmpty()) {
-                                                            scope.launch { snackbarHostState.showSnackbar("حدد عناصر للحذف") }
+                                                            scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.ui_select_to_delete)) }
                                                         } else if (settings.confirmBeforeDelete) {
                                                             deleteTargets = activePaneId to paths
                                                         } else {
@@ -1255,6 +1258,8 @@ fun FileManagerApp(
                                     composable(Routes.SETTINGS) {
                                         SettingsScreen(
                                             settings = settings,
+                                            language = AppLanguage.current(context),
+                                            onLanguageChange = onLanguageChange,
                                             hasAllFilesAccess = hasAllFilesAccess,
                                             onThemeModeChange = { mode ->
                                                 scope.launch { explorerViewModel.settingsRepository.setThemeMode(mode) }
@@ -1433,7 +1438,7 @@ fun FileManagerApp(
             if (showNewFolderDialog) {
                 TextInputDialog(
                     title = stringResource(R.string.action_new_folder),
-                    label = "اسم المجلد",
+                    label = stringResource(R.string.ui_folder_name),
                     validator = { explorerViewModel.validateNewEntryName(it) },
                     onDismiss = { showNewFolderDialog = false },
                     onConfirm = { name -> explorerViewModel.createFolder(activePaneId, name) },
@@ -1443,7 +1448,7 @@ fun FileManagerApp(
             if (showNewFileDialog) {
                 TextInputDialog(
                     title = stringResource(R.string.action_new_file),
-                    label = "اسم الملف (مثال: notes.txt)",
+                    label = stringResource(R.string.ui_file_name_hint),
                     validator = { explorerViewModel.validateNewEntryName(it) },
                     onDismiss = { showNewFileDialog = false },
                     onConfirm = { name -> explorerViewModel.createFile(activePaneId, name) },
@@ -1485,7 +1490,7 @@ fun FileManagerApp(
                 val defaultZipName = if (paths.size == 1) "${File(paths.first()).nameWithoutExtension}.zip" else "Archive.zip"
                 TextInputDialog(
                     title = stringResource(R.string.action_compress_zip),
-                    label = "اسم ملف الأرشيف",
+                    label = stringResource(R.string.ui_archive_name),
                     initialValue = defaultZipName,
                     validator = { explorerViewModel.validateNewEntryName(it) },
                     onDismiss = { compressTargets = null },
@@ -1498,8 +1503,8 @@ fun FileManagerApp(
                 val sourcePath = (if (sourcePaneId == PaneId.A) paneA else paneB).currentPath
                 val oppositePath = (if (oppositePaneId == PaneId.A) paneA else paneB).currentPath
                 val destinations = buildList {
-                    if (sourcePaneId !in installedApplicationPanes && sourcePath.isNotBlank()) add(ArchiveDestination("اللوحة ${sourcePaneId.name}", sourcePath))
-                    if (isDualPane && oppositePaneId !in installedApplicationPanes && oppositePath.isNotBlank()) add(ArchiveDestination("اللوحة ${oppositePaneId.name}", oppositePath))
+                    if (sourcePaneId !in installedApplicationPanes && sourcePath.isNotBlank()) add(ArchiveDestination(context.getString(R.string.ui_pane, sourcePaneId.name), sourcePath))
+                    if (isDualPane && oppositePaneId !in installedApplicationPanes && oppositePath.isNotBlank()) add(ArchiveDestination(context.getString(R.string.ui_pane, oppositePaneId.name), oppositePath))
                 }
                 ArchiveBrowserDialog(
                     archiveName = File(archivePath).name,

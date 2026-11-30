@@ -211,24 +211,27 @@ object FileFormatters {
     fun shareFiles(context: Context, files: List<File>): Boolean {
         val existingFiles = files.filter { it.exists() && it.isFile }
         if (existingFiles.isEmpty()) return false
-        val uris = ArrayList(existingFiles.mapNotNull { getShareUri(context, it) })
-        if (uris.isEmpty()) return false
+        val shareable = existingFiles.mapNotNull { file ->
+            getShareUri(context, file)?.let { uri -> file to uri }
+        }
+        if (shareable.isEmpty()) return false
 
-        val intent = if (uris.size == 1) {
+        val intent = if (shareable.size == 1) {
+            val (file, uri) = shareable.single()
             Intent(Intent.ACTION_SEND).apply {
-                type = getMimeType(existingFiles.first())
-                putExtra(Intent.EXTRA_STREAM, uris.first())
+                type = getMimeType(file)
+                putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         } else {
             Intent(Intent.ACTION_SEND_MULTIPLE).apply {
                 type = "*/*"
-                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(shareable.map { it.second }))
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         }
         return runCatching {
-            val chooser = Intent.createChooser(intent, "مشاركة")
+            val chooser = Intent.createChooser(intent, AppLanguage.localizedContext(context).getString(com.example.R.string.action_share))
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(chooser)
             true

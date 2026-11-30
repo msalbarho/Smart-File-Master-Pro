@@ -1,5 +1,6 @@
 package com.example.docs
 
+import com.example.R
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 import org.w3c.dom.Node
@@ -112,10 +113,10 @@ object DocxDocumentEngine {
         saver: DocumentTransactionSaver = DocumentTransactionSaver(),
     ): Result<DocxDocumentModel> = runCatching {
         if (!file.exists() || !file.isFile) {
-            throw IOException("ملف المستند غير موجود")
+            throw IOException(saver.message(R.string.engine_docx_missing, "ملف المستند غير موجود"))
         }
         val baseline = saver.captureBaseline(file)
-        when (val validation = OoxmlSecurity.validateOoxmlPackageFile(file, OoxmlKind.DOCX)) {
+        when (val validation = OoxmlSecurity.validateOoxmlPackageFile(file, OoxmlKind.DOCX, saver)) {
             is OoxmlValidationResult.Invalid -> throw IOException(validation.reason)
             OoxmlValidationResult.Valid -> Unit
         }
@@ -123,7 +124,7 @@ object DocxDocumentEngine {
         ZipFile(file).use { zip ->
             val entryNames = zip.entries().asSequence().map { it.name }.toSet()
             val docEntry = zip.getEntry("word/document.xml")
-                ?: throw IOException("المستند لا يحتوي على word/document.xml")
+                ?: throw IOException(saver.message(R.string.engine_docx_xml, "المستند لا يحتوي على word/document.xml"))
             val docXml = OoxmlSecurity.parseXmlStrict(OoxmlSecurity.readEntryBytesBounded(zip, docEntry))
 
             val relMap = loadRelationships(zip, "word/_rels/document.xml.rels")
@@ -134,28 +135,28 @@ object DocxDocumentEngine {
             val readOnlyReasons = mutableListOf<String>()
 
             if (entryNames.any { it.endsWith("vbaProject.bin", ignoreCase = true) }) {
-                readOnlyReasons.add("يحتوي المستند على وحدات ماكرو (.bin) ولا يُسمح بتعديلها")
+                readOnlyReasons.add(saver.message(R.string.engine_docx_macro, "يحتوي المستند على وحدات ماكرو (.bin) ولا يُسمح بتعديلها"))
             }
             if (entryNames.any { it.contains("activeX/", ignoreCase = true) }) {
-                readOnlyReasons.add("يحتوي المستند على عناصر ActiveX محفوظة للقراءة فقط دون تنفيذ")
+                readOnlyReasons.add(saver.message(R.string.engine_docx_activex, "يحتوي المستند على عناصر ActiveX محفوظة للقراءة فقط دون تنفيذ"))
             }
             if (entryNames.any { it.contains("embeddings/", ignoreCase = true) }) {
-                warnings.add("يحتوي المستند على كائنات مضمنة غير قابلة للتنفيذ ومحفوظة دون تغيير")
+                warnings.add(saver.message(R.string.engine_docx_embedded, "يحتوي المستند على كائنات مضمنة غير قابلة للتنفيذ ومحفوظة دون تغيير"))
             }
             if (entryNames.any { it.equals("word/comments.xml", ignoreCase = true) }) {
-                warnings.add("يحتوي المستند على تعليقات محفوظة دون عرضها")
+                warnings.add(saver.message(R.string.engine_docx_comments, "يحتوي المستند على تعليقات محفوظة دون عرضها"))
             }
             if (docXml.getElementsByTagNameNS(W_NS, "ins").length > 0 ||
                 docXml.getElementsByTagNameNS(W_NS, "del").length > 0
             ) {
-                readOnlyReasons.add("يحتوي المستند على تتبع التغييرات (Track Changes)؛ التحرير المباشر معطل حفاظاً على المراجعات")
+                readOnlyReasons.add(saver.message(R.string.engine_docx_tracked, "يحتوي المستند على تتبع التغييرات (Track Changes)؛ التحرير المباشر معطل حفاظاً على المراجعات"))
             }
             if (!file.canWrite()) {
-                readOnlyReasons.add("الملف للقراءة فقط أو لا تتوفر صلاحية الكتابة")
+                readOnlyReasons.add(saver.message(R.string.engine_file_read_only, "الملف للقراءة فقط أو لا تتوفر صلاحية الكتابة"))
             }
 
             val body = findFirstElement(docXml.documentElement, W_NS, "body")
-                ?: throw IOException("تعذر العثور على جسم المستند w:body")
+                ?: throw IOException(saver.message(R.string.engine_docx_body, "تعذر العثور على جسم المستند w:body"))
 
             val blocks = mutableListOf<DocxBlock>()
             var bodyXmlIndex = 0
@@ -188,19 +189,19 @@ object DocxDocumentEngine {
                     "tbl" -> {
                         val tableBlock = parseTable(elem, bodyXmlIndex)
                         if (!tableBlock.isEditable) {
-                            warnings.add("يوجد جدول مدمج أو متداخل محفوظ بصيغة للقراءة فقط لحماية بنيته")
+                            warnings.add(saver.message(R.string.engine_docx_nested_table, "يوجد جدول مدمج أو متداخل محفوظ بصيغة للقراءة فقط لحماية بنيته"))
                         }
                         blocks.add(tableBlock)
                     }
                     else -> {
                         if (local !in setOf("bookmarkStart", "bookmarkEnd", "proofErr")) {
-                            warnings.add("عنصر متقدم محفوظ دون تغيير: $local")
+                            warnings.add(saver.message(R.string.engine_docx_advanced, "عنصر متقدم محفوظ دون تغيير: $local", local))
                         }
                         blocks.add(
                             DocxBlock.UnsupportedNode(
                                 xmlIndex = bodyXmlIndex,
                                 tagName = local,
-                                label = "عنصر محفوظ ($local)",
+                                label = saver.message(R.string.engine_docx_element, "عنصر محفوظ ($local)", local),
                             )
                         )
                     }
@@ -241,7 +242,7 @@ object DocxDocumentEngine {
                 out.write(bytes)
             },
             validator = { temp ->
-                when (val res = OoxmlSecurity.validateOoxmlPackageFile(temp, OoxmlKind.DOCX)) {
+                when (val res = OoxmlSecurity.validateOoxmlPackageFile(temp, OoxmlKind.DOCX, saver)) {
                     OoxmlValidationResult.Valid -> Result.success(Unit)
                     is OoxmlValidationResult.Invalid -> Result.failure(IOException(res.reason))
                 }
@@ -270,7 +271,7 @@ object DocxDocumentEngine {
                 out.write(bytes)
             },
             validator = { temp ->
-                when (val res = OoxmlSecurity.validateOoxmlPackageFile(temp, OoxmlKind.DOCX)) {
+                when (val res = OoxmlSecurity.validateOoxmlPackageFile(temp, OoxmlKind.DOCX, saver)) {
                     OoxmlValidationResult.Valid -> Result.success(Unit)
                     is OoxmlValidationResult.Invalid -> Result.failure(IOException(res.reason))
                 }
@@ -290,7 +291,7 @@ object DocxDocumentEngine {
             fileName = fileName,
             writePayload = { out -> out.write(buildFreshDocxBytes(blocks)) },
             validator = { temp ->
-                when (val res = OoxmlSecurity.validateOoxmlPackageFile(temp, OoxmlKind.DOCX)) {
+                when (val res = OoxmlSecurity.validateOoxmlPackageFile(temp, OoxmlKind.DOCX, saver)) {
                     OoxmlValidationResult.Valid -> Result.success(Unit)
                     is OoxmlValidationResult.Invalid -> Result.failure(IOException(res.reason))
                 }

@@ -112,7 +112,7 @@ fun XlsxEditorScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val saver = remember(context) {
-        DocumentTransactionSaver(draftDir = File(context.filesDir, "sfm_doc_drafts"))
+        DocumentTransactionSaver(draftDir = File(context.filesDir, "sfm_doc_drafts"), messageContext = context)
     }
 
     var currentFilePath by remember(filePath) { mutableStateOf(filePath) }
@@ -154,7 +154,7 @@ fun XlsxEditorScreen(
                 isEditMode = true
             }
         }.onFailure { err ->
-            loadError = err.message ?: "تعذر فتح مصنف Excel"
+            loadError = err.message ?: context.getString(R.string.ui_excel_open_error)
         }
         isLoading = false
     }
@@ -300,7 +300,7 @@ fun XlsxEditorScreen(
                             val wb = workbook
                             val modeLabel = if (isEditMode) stringResource(R.string.doc_mode_editing) else stringResource(R.string.doc_mode_read_only)
                             Text(
-                                text = "$modeLabel • XLSX • ${wb?.sheets?.size ?: 0} أوراق",
+                                text = stringResource(R.string.ui_xlsx_sheet_count, modeLabel, wb?.sheets?.size ?: 0),
                                 fontFamily = RobotoFontFamily,
                                 fontSize = 11.sp,
                                 color = Color.White.copy(alpha = 0.78f),
@@ -413,7 +413,7 @@ fun XlsxEditorScreen(
                                 Icon(Icons.Rounded.ContentPaste, stringResource(R.string.doc_action_paste))
                             }
                             IconButton(onClick = { applyCellEdit(selectedCoord, "") }) {
-                                Icon(Icons.Rounded.Backspace, "مسح الخلية")
+                                Icon(Icons.Rounded.Backspace, stringResource(R.string.ui_clear_cell))
                             }
                             TextButton(
                                 onClick = { requestLeave(XlsxLeaveAction.EXIT_EDIT) },
@@ -439,7 +439,9 @@ fun XlsxEditorScreen(
                 .background(appColors.listSurface),
         ) {
             val wb = workbook
-            if (wb != null && !wb.isEditable && wb.readOnlyReason != null) {
+            if (wb?.hasUnsupportedFormulas == true) {
+                ReadOnlyNoticeBanner(reason = stringResource(R.string.ui_xlsx_grouped_formulas_read_only))
+            } else if (wb != null && !wb.isEditable && wb.readOnlyReason != null) {
                 ReadOnlyNoticeBanner(reason = wb.readOnlyReason)
             }
             if (wb != null && wb.warnings.isNotEmpty()) {
@@ -544,12 +546,12 @@ fun XlsxEditorScreen(
                                 onClick = { applyCellEdit(selectedCoord, cellDraftText) },
                                 modifier = Modifier.testTag("xlsx_cell_apply_button"),
                             ) {
-                                Icon(Icons.Rounded.Check, "تطبيق على الخلية", tint = appColors.activeAccent)
+                                Icon(Icons.Rounded.Check, stringResource(R.string.ui_apply_to_cell), tint = appColors.activeAccent)
                             }
                         } else {
-                            val badge = if (selectedCell?.type == XlsxCellType.FORMULA) "fx: ${selectedCell.formula}  →  " else ""
+                            val badge = selectedCell?.formula?.let { "fx: $it  →  " }.orEmpty()
                             Text(
-                                text = "$badge${selectedCell?.displayText ?: ""}".ifEmpty { "خلية فارغة" },
+                                text = "$badge${selectedCell?.displayText ?: ""}".ifEmpty { stringResource(R.string.ui_empty_cell) },
                                 fontFamily = RobotoFontFamily,
                                 fontSize = 13.sp,
                                 color = appColors.textPrimary,

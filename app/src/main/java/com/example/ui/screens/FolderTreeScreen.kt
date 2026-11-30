@@ -84,14 +84,14 @@ fun FolderTreeScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "شجرة المجلدات",
+                    text = stringResource(R.string.ui_folder_tree),
                     fontFamily = NotoSansArabicFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 19.sp,
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = onRefresh, modifier = Modifier.testTag("tree_refresh_button")) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "تحديث")
+                    Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.ui_refresh))
                 }
             }
         }
@@ -122,7 +122,7 @@ fun FolderTreeScreen(
                 ) {
                     Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("فتح", fontFamily = NotoSansArabicFontFamily, fontSize = 12.sp)
+                    Text(stringResource(R.string.action_open), fontFamily = NotoSansArabicFontFamily, fontSize = 12.sp)
                 }
             }
         }

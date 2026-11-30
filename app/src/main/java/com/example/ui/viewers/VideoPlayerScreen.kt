@@ -120,7 +120,7 @@ fun VideoPlayerScreen(
 
     val initialFileError = remember(currentPath) {
         if (!file.exists() || !file.isFile || file.length() <= 0L) {
-            "تعذر تشغيل ملف الفيديو: الملف غير موجود أو فارغ"
+            context.getString(R.string.ui_missing_video)
         } else {
             null
         }
@@ -241,7 +241,7 @@ fun VideoPlayerScreen(
 
         if (!targetFile.exists() || !targetFile.isFile || targetFile.length() <= 0L) {
             isBuffering = false
-            errorMessage = "تعذر تشغيل ملف الفيديو: الملف غير موجود أو فارغ"
+            errorMessage = context.getString(R.string.ui_missing_video)
             return
         }
 
@@ -284,14 +284,14 @@ fun VideoPlayerScreen(
                 isBuffering = false
                 isPrepared = false
                 isPlaying = false
-                errorMessage = "تعذر تشغيل الفيديو أو برنامج الترميز غير مدعوم (رمز: $what/$extra)"
+                errorMessage = context.getString(R.string.ui_video_codec_error, what, extra)
                 true
             }
             mp.prepareAsync()
             mediaPlayer = mp
         } catch (e: Exception) {
             isBuffering = false
-            errorMessage = "تعذر فتح الفيديو: ${e.message ?: "ملف غير مدعوم أو تالف"}"
+            errorMessage = context.getString(R.string.ui_bad_video)
             runCatching { mp.release() }
         }
     }
@@ -315,7 +315,7 @@ fun VideoPlayerScreen(
         if (!file.exists() || !file.isFile || file.length() <= 0L) {
             releaseActivePlayer(savePosition = false)
             isBuffering = false
-            errorMessage = "تعذر تشغيل ملف الفيديو: الملف غير موجود أو فارغ"
+            errorMessage = context.getString(R.string.ui_missing_video)
             return@LaunchedEffect
         }
         val surface = activeSurface ?: return@LaunchedEffect
@@ -509,7 +509,7 @@ fun VideoPlayerScreen(
                     Box {
                         IconButton(onClick = { showSpeedMenu = true }, modifier = Modifier.testTag("video_speed_button")) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Speed, contentDescription = "سرعة التشغيل", modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Speed, contentDescription = stringResource(R.string.ui_playback_speed), modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(2.dp))
                                 Text("${playbackSpeed}x", fontFamily = RobotoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }

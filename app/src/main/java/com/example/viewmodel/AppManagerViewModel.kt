@@ -1,5 +1,9 @@
 package com.example.viewmodel
 
+import androidx.annotation.StringRes
+import com.example.R
+import com.example.util.AppLanguage
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -35,6 +39,9 @@ enum class AppSortOption(val labelAr: String) {
 internal const val SAVED_APKS_TAB = 3
 
 class AppManagerViewModel(application: Application) : AndroidViewModel(application) {
+    private fun appString(@StringRes id: Int, vararg args: Any): String =
+        AppLanguage.localizedContext(getApplication()).getString(id, *args)
+
 
     private val fileRepository = FileRepository(application)
     private val appRepository = AppManagerRepository(application, fileRepository)
@@ -113,11 +120,11 @@ class AppManagerViewModel(application: Application) : AndroidViewModel(applicati
             dir.mkdirs()
         }
         if (!dir.exists() || !dir.isDirectory || !dir.canWrite()) {
-            _messages.tryEmit("المجلد المحدد غير قابل للكتابة؛ تم الإبقاء على المسار الحالي")
+            _messages.tryEmit(appString(R.string.ui_export_folder_unwritable))
             return false
         }
         _exportDirectoryPath.value = dir.absolutePath
-        _messages.tryEmit("تم تعيين مجلد التصدير: ${dir.name}")
+        _messages.tryEmit(appString(R.string.ui_export_folder_set, dir.name))
         viewModelScope.launch {
             _savedApks.value = appRepository.scanSavedApks(listOf(dir))
         }
@@ -182,7 +189,7 @@ class AppManagerViewModel(application: Application) : AndroidViewModel(applicati
     ) {
         if (targets.isEmpty()) return
         if (exportJob?.isActive == true) {
-            _messages.tryEmit("توجد عملية تصدير جارية بالفعل")
+            _messages.tryEmit(appString(R.string.ui_export_busy))
             return
         }
         val destDir = File(destination)
@@ -193,7 +200,7 @@ class AppManagerViewModel(application: Application) : AndroidViewModel(applicati
                     destDir.isAbsolute && destDir.isDirectory && destDir.canWrite()
                 }
             ) {
-                _messages.tryEmit(getApplication<Application>().getString(com.example.R.string.device_destination_unavailable))
+                _messages.tryEmit(appString(R.string.device_destination_unavailable))
                 return@launch
             }
             val exportedItems = mutableListOf<FileItem>()
@@ -253,7 +260,7 @@ class AppManagerViewModel(application: Application) : AndroidViewModel(applicati
 
             when {
                 cancelled -> {
-                    _messages.tryEmit("تم إلغاء عملية التصدير")
+                    _messages.tryEmit(appString(R.string.ui_export_cancelled))
                     if (exportedItems.isNotEmpty()) {
                         _lastExportResult.value = ApkExportResult(
                             exportedFiles = exportedItems,
@@ -272,7 +279,7 @@ class AppManagerViewModel(application: Application) : AndroidViewModel(applicati
                     )
                 }
                 else -> {
-                    _messages.tryEmit(lastError ?: "فشل تصدير حزمة التطبيق")
+                    _messages.tryEmit(lastError ?: appString(R.string.ui_export_error))
                 }
             }
         }
@@ -282,11 +289,11 @@ class AppManagerViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             val result = fileRepository.deleteItems(listOf(path))
             if (result.status == OperationStatus.SUCCESS) {
-                _messages.tryEmit("تم حذف الملف")
+                _messages.tryEmit(appString(R.string.ui_file_deleted))
                 onDeleted(path)
                 _savedApks.value = appRepository.scanSavedApks(listOf(File(_exportDirectoryPath.value)))
             } else {
-                _messages.tryEmit(result.summaryMessage.ifBlank { "تعذر حذف الملف" })
+                _messages.tryEmit(result.summaryMessage.ifBlank { appString(R.string.ui_file_delete_error) })
             }
         }
     }

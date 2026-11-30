@@ -126,12 +126,12 @@ private enum class DocxLeaveAction {
 }
 
 private val DOCX_COLOR_PALETTE = listOf(
-    null to "تلقائي",
-    "1E293B" to "كحلي",
-    "1D4ED8" to "أزرق",
-    "B91C1C" to "أحمر",
-    "15803D" to "أخضر",
-    "B45309" to "ذهبي",
+    null to R.string.ui_automatic,
+    "1E293B" to R.string.ui_color_navy,
+    "1D4ED8" to R.string.ui_color_blue,
+    "B91C1C" to R.string.ui_color_red,
+    "15803D" to R.string.ui_color_green,
+    "B45309" to R.string.ui_color_gold,
 )
 
 @Composable
@@ -147,7 +147,7 @@ fun DocxEditorScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val saver = remember(context) {
-        DocumentTransactionSaver(draftDir = File(context.filesDir, "sfm_doc_drafts"))
+        DocumentTransactionSaver(draftDir = File(context.filesDir, "sfm_doc_drafts"), messageContext = context)
     }
 
     var currentFilePath by remember(filePath) { mutableStateOf(filePath) }
@@ -191,7 +191,7 @@ fun DocxEditorScreen(
                 isEditMode = true
             }
         }.onFailure { err ->
-            loadError = err.message ?: "تعذر فتح مستند Word"
+            loadError = err.message ?: context.getString(R.string.ui_word_open_error)
         }
         isLoading = false
     }
@@ -409,7 +409,7 @@ fun DocxEditorScreen(
                                 enabled = selectedParagraph != null,
                                 modifier = Modifier.testTag("docx_bold_button"),
                             ) {
-                                Icon(Icons.Rounded.FormatBold, "عريض", tint = if (firstRun?.bold == true) appColors.activeAccent else appColors.textPrimary)
+                                Icon(Icons.Rounded.FormatBold, stringResource(R.string.ui_bold), tint = if (firstRun?.bold == true) appColors.activeAccent else appColors.textPrimary)
                             }
                             IconButton(
                                 onClick = {
@@ -421,7 +421,7 @@ fun DocxEditorScreen(
                                 enabled = selectedParagraph != null,
                                 modifier = Modifier.testTag("docx_italic_button"),
                             ) {
-                                Icon(Icons.Rounded.FormatItalic, "مائل", tint = if (firstRun?.italic == true) appColors.activeAccent else appColors.textPrimary)
+                                Icon(Icons.Rounded.FormatItalic, stringResource(R.string.ui_italic), tint = if (firstRun?.italic == true) appColors.activeAccent else appColors.textPrimary)
                             }
                             IconButton(
                                 onClick = {
@@ -433,7 +433,7 @@ fun DocxEditorScreen(
                                 enabled = selectedParagraph != null,
                                 modifier = Modifier.testTag("docx_underline_button"),
                             ) {
-                                Icon(Icons.Rounded.FormatUnderlined, "تسطير", tint = if (firstRun?.underline == true) appColors.activeAccent else appColors.textPrimary)
+                                Icon(Icons.Rounded.FormatUnderlined, stringResource(R.string.ui_underline), tint = if (firstRun?.underline == true) appColors.activeAccent else appColors.textPrimary)
                             }
                             IconButton(
                                 onClick = {
@@ -443,7 +443,7 @@ fun DocxEditorScreen(
                                 },
                                 enabled = selectedParagraph != null,
                             ) {
-                                Icon(Icons.Rounded.TextDecrease, "تصغير حجم الخط")
+                                Icon(Icons.Rounded.TextDecrease, stringResource(R.string.ui_smaller_text))
                             }
                             IconButton(
                                 onClick = {
@@ -453,16 +453,16 @@ fun DocxEditorScreen(
                                 },
                                 enabled = selectedParagraph != null,
                             ) {
-                                Icon(Icons.Rounded.TextIncrease, "تكبير حجم الخط")
+                                Icon(Icons.Rounded.TextIncrease, stringResource(R.string.ui_larger_text))
                             }
                             Box {
                                 IconButton(onClick = { showColorMenu = true }, enabled = selectedParagraph != null) {
-                                    Icon(Icons.Rounded.FormatColorText, "لون النص")
+                                    Icon(Icons.Rounded.FormatColorText, stringResource(R.string.ui_text_color))
                                 }
                                 DropdownMenu(expanded = showColorMenu, onDismissRequest = { showColorMenu = false }) {
                                     DOCX_COLOR_PALETTE.forEach { (hex, label) ->
                                         DropdownMenuItem(
-                                            text = { Text(label, fontFamily = NotoSansArabicFontFamily) },
+                                            text = { Text(stringResource(label), fontFamily = NotoSansArabicFontFamily) },
                                             onClick = {
                                                 showColorMenu = false
                                                 mutateSelectedParagraph { p -> p.copy(runs = p.runs.map { it.copy(colorHex = hex) }) }
@@ -473,12 +473,12 @@ fun DocxEditorScreen(
                             }
                             Box {
                                 TextButton(onClick = { showStyleMenu = true }, enabled = selectedParagraph != null) {
-                                    Text(selectedParagraph?.style?.labelAr ?: "النمط", fontFamily = NotoSansArabicFontFamily, fontSize = 12.sp)
+                                    Text(selectedParagraph?.style?.let { paragraphStyleLabel(it) } ?: stringResource(R.string.ui_style), fontFamily = NotoSansArabicFontFamily, fontSize = 12.sp)
                                 }
                                 DropdownMenu(expanded = showStyleMenu, onDismissRequest = { showStyleMenu = false }) {
                                     DocxParagraphStyle.entries.forEach { style ->
                                         DropdownMenuItem(
-                                            text = { Text(style.labelAr, fontFamily = NotoSansArabicFontFamily) },
+                                            text = { Text(paragraphStyleLabel(style), fontFamily = NotoSansArabicFontFamily) },
                                             onClick = {
                                                 showStyleMenu = false
                                                 mutateSelectedParagraph { it.copy(style = style) }
@@ -495,7 +495,7 @@ fun DocxEditorScreen(
                                 },
                                 enabled = selectedParagraph != null,
                             ) {
-                                Icon(Icons.Rounded.FormatListBulleted, "قائمة نقطية")
+                                Icon(Icons.Rounded.FormatListBulleted, stringResource(R.string.ui_bulleted_list))
                             }
                             IconButton(
                                 onClick = {
@@ -505,16 +505,16 @@ fun DocxEditorScreen(
                                 },
                                 enabled = selectedParagraph != null,
                             ) {
-                                Icon(Icons.Rounded.FormatListNumbered, "قائمة مرقمة")
+                                Icon(Icons.Rounded.FormatListNumbered, stringResource(R.string.ui_numbered_list))
                             }
                             IconButton(onClick = { mutateSelectedParagraph { it.copy(alignment = DocxAlignment.RIGHT) } }, enabled = selectedParagraph != null) {
-                                Icon(Icons.AutoMirrored.Rounded.FormatAlignRight, "محاذاة لليمين")
+                                Icon(Icons.AutoMirrored.Rounded.FormatAlignRight, stringResource(R.string.ui_align_right))
                             }
                             IconButton(onClick = { mutateSelectedParagraph { it.copy(alignment = DocxAlignment.CENTER) } }, enabled = selectedParagraph != null) {
-                                Icon(Icons.Rounded.FormatAlignCenter, "توسيط")
+                                Icon(Icons.Rounded.FormatAlignCenter, stringResource(R.string.ui_align_center))
                             }
                             IconButton(onClick = { mutateSelectedParagraph { it.copy(alignment = DocxAlignment.LEFT) } }, enabled = selectedParagraph != null) {
-                                Icon(Icons.AutoMirrored.Rounded.FormatAlignLeft, "محاذاة لليسار")
+                                Icon(Icons.AutoMirrored.Rounded.FormatAlignLeft, stringResource(R.string.ui_align_left))
                             }
                             TextButton(
                                 onClick = {
@@ -541,7 +541,7 @@ fun DocxEditorScreen(
                                 },
                                 modifier = Modifier.testTag("docx_add_paragraph_button"),
                             ) {
-                                Icon(Icons.Rounded.Add, "إضافة فقرة")
+                                Icon(Icons.Rounded.Add, stringResource(R.string.ui_add_paragraph))
                             }
                             IconButton(
                                 onClick = {
@@ -610,7 +610,7 @@ fun DocxEditorScreen(
                                         selectedBlockId = remaining.firstOrNull { it is DocxBlock.Paragraph }?.id
                                     },
                                 ) {
-                                    Icon(Icons.Rounded.DeleteOutline, "حذف الفقرة")
+                                    Icon(Icons.Rounded.DeleteOutline, stringResource(R.string.ui_delete_paragraph))
                                 }
                             }
                             TextButton(
@@ -902,7 +902,7 @@ private fun DocxParagraphView(
             }
             Box(modifier = Modifier.weight(1f)) {
                 if (plain.isEmpty()) {
-                    Text("اكتب فقرة…", fontFamily = NotoSansArabicFontFamily, fontSize = baseFontSize.sp, color = appColors.textSecondary)
+                    Text(stringResource(R.string.ui_paragraph_hint), fontFamily = NotoSansArabicFontFamily, fontSize = baseFontSize.sp, color = appColors.textSecondary)
                 }
                 BasicTextField(
                     value = tfValue,
@@ -973,7 +973,7 @@ private fun DocxTableView(
     ) {
         if (!table.isEditable) {
             Text(
-                text = "جدول مركب (للقراءة فقط للحفاظ على الدمج)",
+                text = stringResource(R.string.ui_complex_table),
                 fontFamily = NotoSansArabicFontFamily,
                 fontSize = 11.sp,
                 color = appColors.textSecondary,
@@ -1046,10 +1046,19 @@ private fun DocxImageView(block: DocxBlock.EmbeddedImage) {
         )
     } else {
         Text(
-            text = "صورة مضمنة: ${block.altText}",
+            text = stringResource(R.string.ui_embedded_image, block.altText),
             fontFamily = NotoSansArabicFontFamily,
             fontSize = 12.sp,
             color = appColors.textSecondary,
         )
     }
+}
+@Composable
+private fun paragraphStyleLabel(style: DocxParagraphStyle): String = when (style) {
+    DocxParagraphStyle.NORMAL -> stringResource(R.string.ui_document_normal)
+    DocxParagraphStyle.HEADING_1 -> stringResource(R.string.ui_document_heading, 1)
+    DocxParagraphStyle.HEADING_2 -> stringResource(R.string.ui_document_heading, 2)
+    DocxParagraphStyle.HEADING_3 -> stringResource(R.string.ui_document_heading, 3)
+    DocxParagraphStyle.BULLET_LIST -> stringResource(R.string.ui_bulleted_list)
+    DocxParagraphStyle.NUMBERED_LIST -> stringResource(R.string.ui_numbered_list)
 }

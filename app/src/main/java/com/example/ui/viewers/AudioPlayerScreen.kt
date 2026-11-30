@@ -129,11 +129,11 @@ fun AudioPlayerScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onMinimize, modifier = Modifier.testTag("audio_minimize_button")) {
-                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "تصغير المشغل")
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = stringResource(R.string.ui_minimize_audio))
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = meta?.title ?: trackFile?.name ?: "مشغل الصوت",
+                        text = meta?.title ?: trackFile?.name ?: stringResource(R.string.ui_audio_player),
                         fontFamily = NotoSansArabicFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 15.5.sp,
@@ -154,7 +154,7 @@ fun AudioPlayerScreen(
                         onClick = { showPlaylist = !showPlaylist },
                         modifier = Modifier.testTag("audio_playlist_toggle"),
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = "قائمة التشغيل")
+                        Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = stringResource(R.string.ui_audio_queue))
                     }
                 }
                 Box {

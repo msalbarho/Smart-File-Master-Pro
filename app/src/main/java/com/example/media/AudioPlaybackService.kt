@@ -13,17 +13,13 @@ import android.os.IBinder
 import androidx.core.app.ServiceCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.util.AppLanguage
 
 class AudioPlaybackService : Service() {
 
     private val controller by lazy { AudioPlaybackController.getInstance(applicationContext) }
 
     override fun onBind(intent: Intent?): IBinder? = null
-
-    override fun onCreate() {
-        super.onCreate()
-        ensureNotificationChannel()
-    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -78,16 +74,16 @@ class AudioPlaybackService : Service() {
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
     }
 
-    private fun ensureNotificationChannel() {
+    private fun ensureNotificationChannel(name: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(NotificationManager::class.java) ?: return
-            if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+            if (nm.getNotificationChannel(CHANNEL_ID)?.name != name) {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    getString(R.string.audio_channel_name),
+                    name,
                     NotificationManager.IMPORTANCE_LOW,
                 ).apply {
-                    description = getString(R.string.audio_channel_name)
+                    description = name
                     setShowBadge(false)
                 }
                 nm.createNotificationChannel(channel)
@@ -96,10 +92,12 @@ class AudioPlaybackService : Service() {
     }
 
     private fun buildNotification(state: AudioPlaybackState): Notification {
+        val localized = AppLanguage.localizedContext(this)
+        ensureNotificationChannel(localized.getString(R.string.audio_channel_name))
         val meta = state.metadata
-        val title = meta?.title ?: getString(R.string.app_name)
-        val artist = meta?.artist?.ifBlank { getString(R.string.audio_unknown_artist) }
-            ?: getString(R.string.audio_unknown_artist)
+        val title = meta?.title ?: localized.getString(R.string.app_name)
+        val artist = meta?.artist?.takeIf { it.isNotBlank() }
+            ?: localized.getString(R.string.audio_unknown_artist)
 
         val contentIntent = PendingIntent.getActivity(
             this,
@@ -119,7 +117,7 @@ class AudioPlaybackService : Service() {
 
         val prevAction = Notification.Action.Builder(
             Icon.createWithResource(this, android.R.drawable.ic_media_previous),
-            getString(R.string.cd_previous_track),
+            localized.getString(R.string.cd_previous_track),
             servicePendingIntent(ACTION_PREVIOUS, 101),
         ).build()
 
@@ -128,19 +126,19 @@ class AudioPlaybackService : Service() {
                 this,
                 if (state.isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
             ),
-            getString(R.string.cd_play_pause),
+            localized.getString(R.string.cd_play_pause),
             servicePendingIntent(ACTION_PLAY_PAUSE, 102),
         ).build()
 
         val nextAction = Notification.Action.Builder(
             Icon.createWithResource(this, android.R.drawable.ic_media_next),
-            getString(R.string.cd_next_track),
+            localized.getString(R.string.cd_next_track),
             servicePendingIntent(ACTION_NEXT, 103),
         ).build()
 
         val stopAction = Notification.Action.Builder(
             Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel),
-            getString(R.string.cd_stop_playback),
+            localized.getString(R.string.cd_stop_playback),
             servicePendingIntent(ACTION_STOP, 104),
         ).build()
 

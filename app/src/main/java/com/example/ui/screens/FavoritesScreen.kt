@@ -94,7 +94,7 @@ fun FavoritesScreen(
         ) {
             item(key = "header_roots") {
                 Text(
-                    text = "وحدات التخزين",
+                    text = stringResource(R.string.ui_storage_locations),
                     fontFamily = NotoSansArabicFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 12.5.sp,
@@ -127,7 +127,7 @@ fun FavoritesScreen(
                         )
                         if (root.totalBytes > 0L) {
                             Text(
-                                text = "المتاح ${FileFormatters.formatSize(root.availableBytes)} من ${FileFormatters.formatSize(root.totalBytes)}",
+                                text = stringResource(R.string.ui_storage_available, FileFormatters.formatSize(root.availableBytes), FileFormatters.formatSize(root.totalBytes)),
                                 fontFamily = NotoSansArabicFontFamily,
                                 fontSize = 12.sp,
                                 color = appColors.textSecondary,
@@ -140,7 +140,7 @@ fun FavoritesScreen(
 
             item(key = "header_bookmarks") {
                 Text(
-                    text = "العناصر المفضلة (${favoriteItems.size})",
+                    text = stringResource(R.string.ui_favorites_count, favoriteItems.size),
                     fontFamily = NotoSansArabicFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 12.5.sp,
@@ -169,7 +169,7 @@ fun FavoritesScreen(
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "أضف المجلدات والملفات المهمة من قائمة الخيارات للوصول السريع",
+                                text = stringResource(R.string.ui_favorites_hint),
                                 fontFamily = NotoSansArabicFontFamily,
                                 fontSize = 13.sp,
                                 color = appColors.textSecondary,

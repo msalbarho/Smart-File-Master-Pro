@@ -177,7 +177,7 @@ fun TextReplaceRow(
             ) {
                 if (replaceQuery.isEmpty()) {
                     Text(
-                        text = "استبدال بـ…",
+                        text = stringResource(R.string.ui_replace_with),
                         fontFamily = NotoSansArabicFontFamily,
                         fontSize = 12.5.sp,
                         color = appColors.textSecondary,
@@ -224,7 +224,7 @@ fun CsvReadOnlyTableView(
     val horizontalScroll = rememberScrollState()
     if (table.rows.isEmpty()) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("(ملف جدول فارغ)", fontFamily = NotoSansArabicFontFamily, color = appColors.textSecondary)
+            Text(stringResource(R.string.ui_empty_table), fontFamily = NotoSansArabicFontFamily, color = appColors.textSecondary)
         }
         return
     }

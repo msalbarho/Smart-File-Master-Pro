@@ -1,5 +1,8 @@
 package com.example.data
 
+import androidx.annotation.StringRes
+import com.example.R
+import com.example.util.AppLanguage
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
@@ -25,6 +28,9 @@ class AppManagerRepository(
     private val context: Context,
     private val fileRepository: FileRepository,
 ) {
+    private fun message(@StringRes id: Int, vararg args: Any): String =
+        AppLanguage.localizedContext(context).getString(id, *args)
+
 
     fun getDefaultExportDir(): File = fileRepository.getDefaultExportDir()
 
@@ -120,17 +126,17 @@ class AppManagerRepository(
         try {
             val destDir = targetDir ?: fileRepository.getDefaultExportDir()
             if (!destDir.exists() && (requireExistingDestination || !destDir.mkdirs())) {
-                throw IllegalStateException("تعذر إنشاء مجلد التصدير المحدد: ${destDir.absolutePath}")
+                throw IllegalStateException(message(R.string.engine_export_dir_create, destDir.absolutePath))
             }
             if (!destDir.isDirectory || !destDir.canWrite()) {
-                throw IllegalStateException("المجلد المحدد غير قابل للكتابة: ${destDir.name}. اختر مجلداً آخر متاحاً.")
+                throw IllegalStateException(message(R.string.engine_export_dir_permission, destDir.name))
             }
 
             val safeName = sanitizeFileName(app.appName).ifBlank { sanitizeFileName(app.packageName) }
             val safeVersion = sanitizeFileName(app.versionName).ifBlank { app.versionCode.toString() }
             val baseSource = File(app.sourceDir)
             if (!baseSource.exists() || !baseSource.isFile || !baseSource.canRead()) {
-                throw IllegalStateException("تعذر قراءة ملف APK الأساسي للتطبيق ${app.appName}")
+                throw IllegalStateException(message(R.string.engine_export_base_read, app.appName))
             }
 
             val splitFiles = app.splitSourceDirs.map { File(it) }
@@ -143,7 +149,7 @@ class AppManagerRepository(
                 }
                 if (missingOrUnreadable != null) {
                     throw IllegalStateException(
-                        "تعذر تصدير التطبيق المقسم ${app.appName}: المكون ${missingOrUnreadable.name} مفقود أو غير قابل للقراءة"
+                        message(R.string.engine_export_split_missing, app.appName, missingOrUnreadable.name)
                     )
                 }
                 listOf(baseSource) + splitFiles
@@ -152,7 +158,7 @@ class AppManagerRepository(
             val totalBytes = allParts.sumOf { it.length() }.coerceAtLeast(1L)
             val usableSpace = destDir.usableSpace
             if (usableSpace in 1 until totalBytes) {
-                throw IllegalStateException("لا توجد مساحة تخزين كافية في مجلد الوجهة")
+                throw IllegalStateException(message(R.string.engine_export_space))
             }
 
             onProgress(0L, totalBytes)
@@ -172,7 +178,7 @@ class AppManagerRepository(
                     FileOutputStream(tempFile).use { fos ->
                         while (true) {
                             coroutineContext.ensureActive()
-                            if (isCancelled()) throw CancellationException("تم إلغاء التصدير")
+                            if (isCancelled()) throw CancellationException(message(R.string.engine_export_cancel))
                             val read = input.read(buffer)
                             if (read == -1) break
                             fos.write(buffer, 0, read)
@@ -189,13 +195,13 @@ class AppManagerRepository(
                     ZipOutputStream(BufferedOutputStream(fos)).use { zos ->
                         allParts.forEachIndexed { idx, part ->
                             coroutineContext.ensureActive()
-                            if (isCancelled()) throw CancellationException("تم إلغاء التصدير")
+                            if (isCancelled()) throw CancellationException(message(R.string.engine_export_cancel))
                             val entryName = uniqueZipEntryName(part.name, idx, usedEntryNames)
                             zos.putNextEntry(ZipEntry(entryName))
                             part.inputStream().use { input ->
                                 while (true) {
                                     coroutineContext.ensureActive()
-                                    if (isCancelled()) throw CancellationException("تم إلغاء التصدير")
+                                    if (isCancelled()) throw CancellationException(message(R.string.engine_export_cancel))
                                     val read = input.read(buffer)
                                     if (read == -1) break
                                     zos.write(buffer, 0, read)
@@ -212,7 +218,7 @@ class AppManagerRepository(
             }
 
             coroutineContext.ensureActive()
-            if (isCancelled()) throw CancellationException("تم إلغاء التصدير")
+            if (isCancelled()) throw CancellationException(message(R.string.engine_export_cancel))
 
             val destFile = uniqueApkFile(destDir, finalFileName)
             if (!tempFile.renameTo(destFile)) {
@@ -284,7 +290,7 @@ class AppManagerRepository(
                             fileItem = fileRepository.buildFileItem(child),
                             appName = child.nameWithoutExtension,
                             packageName = child.name,
-                            versionName = "$partCount أجزاء",
+                            versionName = message(R.string.engine_export_part_count, partCount),
                             isSplitArchive = true,
                             splitPartCount = partCount,
                         )

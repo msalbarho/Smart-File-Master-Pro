@@ -174,6 +174,14 @@ internal fun VectorFileIcon(
                             }
                             val glyphTop = if (badgeLayout != null) h * 0.40f else h * 0.28f
                             val glyphBottom = h * 0.84f
+                            spec.glyphPanelColor?.let { panelColor ->
+                                drawRoundRect(
+                                    color = panelColor,
+                                    topLeft = Offset(pageLeft + w * 0.055f, glyphTop),
+                                    size = Size(pageRight - pageLeft - w * 0.11f, glyphBottom - glyphTop + h * 0.034f),
+                                    cornerRadius = CornerRadius(w * 0.08f),
+                                )
+                            }
                             drawFileGlyph(
                                 glyph = spec.glyph,
                                 fg = spec.foregroundColor,
@@ -261,6 +269,7 @@ internal fun VectorFileIcon(
             },
     )
 }
+
 
 @Composable
 internal fun VectorFolderIcon(

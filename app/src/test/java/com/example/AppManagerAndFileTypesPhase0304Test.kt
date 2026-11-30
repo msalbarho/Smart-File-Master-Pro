@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -42,6 +43,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipFile
 import kotlin.io.path.createTempDirectory
 
@@ -498,10 +500,10 @@ class AppManagerAndFileTypesPhase0304Test {
         val corruptImage = File(tempWorkspace, "broken.png").apply { writeBytes(byteArrayOf()) }
         val rawImage = File(tempWorkspace, "photo.dng").apply { writeBytes(byteArrayOf(9, 8, 7)) }
 
-        var extractCalls = 0
+        val extractCalls = AtomicInteger()
         val fakeFrame = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
         videoFrameExtractorOverrideForTest = { path ->
-            extractCalls++
+            extractCalls.incrementAndGet()
             if (path == videoFile.absolutePath) fakeFrame else null
         }
 
@@ -553,12 +555,18 @@ class AppManagerAndFileTypesPhase0304Test {
             }
         }
 
-        composeRule.waitForIdle()
-        assertEquals(2, extractCalls)
+        val failedKey = "${corruptVideo.absolutePath}:2000:${corruptVideo.length()}"
+        val loadedKey = "${videoFile.absolutePath}:1000:${videoFile.length()}"
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            VideoThumbnailCache.isFailed(failedKey) &&
+                VideoThumbnailCache.get(loadedKey) != null &&
+                composeRule.onAllNodesWithTag("thumb_video_loaded").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(2, extractCalls.get())
         composeRule.onNodeWithTag("thumb_video_loaded").assertIsDisplayed()
         composeRule.onNodeWithTag("thumb_video_fallback").assertIsDisplayed()
         // Both corrupt image and RAW non-bitmap image safely show fallback without throwing
-        assertTrue(VideoThumbnailCache.isFailed("${corruptVideo.absolutePath}:2000:${corruptVideo.length()}"))
-        assertNotNull(VideoThumbnailCache.get("${videoFile.absolutePath}:1000:${videoFile.length()}"))
+        assertTrue(VideoThumbnailCache.isFailed(failedKey))
+        assertNotNull(VideoThumbnailCache.get(loadedKey))
     }
 }

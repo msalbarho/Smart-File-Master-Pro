@@ -1,5 +1,9 @@
 package com.example.docs
 
+import android.content.Context
+import androidx.annotation.StringRes
+import com.example.R
+import com.example.util.AppLanguage
 import com.example.data.FileIoAdapter
 import com.example.data.FileOperationsEngine
 import com.example.data.LocalFileIoAdapter
@@ -66,7 +70,11 @@ class DocumentTransactionSaver(
     private val io: FileIoAdapter = LocalFileIoAdapter(),
     private val draftDir: File? = null,
     private val onBeforeCommitReplace: ((stagingFile: File, targetFile: File, backupFile: File?) -> Unit)? = null,
+    private val messageContext: Context? = null,
 ) {
+    internal fun message(@StringRes id: Int, fallback: String, vararg args: Any): String =
+        messageContext?.let { AppLanguage.localizedContext(it).getString(id, *args) } ?: fallback
+
 
     fun captureBaseline(file: File): DocumentFileBaseline {
         if (!io.exists(file) || !io.isFile(file)) {
@@ -97,28 +105,28 @@ class DocumentTransactionSaver(
         validator: (File) -> Result<Unit> = { Result.success(Unit) },
     ): DocumentSaveResult = withContext(Dispatchers.IO) {
         val parent = targetFile.parentFile
-            ?: return@withContext DocumentSaveResult.Failure("المجلد الأب غير متاح")
+            ?: return@withContext DocumentSaveResult.Failure(message(R.string.doc_engine_parent_missing, "المجلد الأب غير متاح"))
 
         if (io.isSymbolicLink(targetFile)) {
-            return@withContext DocumentSaveResult.Failure("الروابط الرمزية غير مدعومة للحفظ المباشر")
+            return@withContext DocumentSaveResult.Failure(message(R.string.doc_engine_symlink, "الروابط الرمزية غير مدعومة للحفظ المباشر"))
         }
         if (!io.exists(parent) || !io.isDirectory(parent)) {
-            return@withContext DocumentSaveResult.Failure("المجلد الوجهة غير متاح")
+            return@withContext DocumentSaveResult.Failure(message(R.string.doc_engine_destination_missing, "المجلد الوجهة غير متاح"))
         }
         if (!io.canWrite(parent)) {
-            return@withContext DocumentSaveResult.Failure("لا توجد صلاحية للكتابة في المجلد الوجهة")
+            return@withContext DocumentSaveResult.Failure(message(R.string.doc_engine_destination_write, "لا توجد صلاحية للكتابة في المجلد الوجهة"))
         }
         if (io.exists(targetFile)) {
             if (!io.isFile(targetFile)) {
-                return@withContext DocumentSaveResult.Failure("الوجهة ليست ملفاً منتظماً")
+                return@withContext DocumentSaveResult.Failure(message(R.string.doc_engine_not_regular, "الوجهة ليست ملفاً منتظماً"))
             }
             if (!io.canWrite(targetFile)) {
-                return@withContext DocumentSaveResult.Failure("الملف للقراءة فقط أو غير قابل للكتابة")
+                return@withContext DocumentSaveResult.Failure(message(R.string.doc_engine_read_only, "الملف للقراءة فقط أو غير قابل للكتابة"))
             }
         }
 
         if (baseline.path != targetFile.absolutePath) {
-            return@withContext DocumentSaveResult.Failure("مسار الملف لا يطابق النسخة المفتوحة")
+            return@withContext DocumentSaveResult.Failure(message(R.string.doc_engine_baseline_mismatch, "مسار الملف لا يطابق النسخة المفتوحة"))
         }
         val original = if (allowExternalConflictOverride && baseline.exists) captureBaseline(targetFile) else baseline
         detectConflict(targetFile, original)?.let { return@withContext it }
@@ -126,11 +134,11 @@ class DocumentTransactionSaver(
         val requiredMinimum = maxOf(4096L, estimatedPayloadBytes)
         val usable = io.usableSpaceBytes(parent)
         if (usable != null && usable < requiredMinimum) {
-            return@withContext DocumentSaveResult.Failure("لا توجد مساحة تخزين كافية للحفظ الآمن")
+            return@withContext DocumentSaveResult.Failure(message(R.string.doc_engine_space, "لا توجد مساحة تخزين كافية للحفظ الآمن"))
         }
 
         val stagingFile = allocateUniqueTempFile(parent, ".sfm_doc_tmp_")
-            ?: return@withContext DocumentSaveResult.Failure("تعذر إنشاء ملف مؤقت للحفظ الآمن")
+            ?: return@withContext DocumentSaveResult.Failure(message(R.string.doc_engine_stage_create, "تعذر إنشاء ملف مؤقت للحفظ الآمن"))
         var backupFile: File? = null
         var draftSaved = false
         val draftId = UUID.randomUUID().toString()
@@ -147,14 +155,14 @@ class DocumentTransactionSaver(
             if (validation.isFailure) {
                 stagingFile.delete()
                 return@withContext DocumentSaveResult.Failure(
-                    reason = validation.exceptionOrNull()?.message ?: "فشل التحقق من بنية الملف قبل الحفظ",
+                    reason = validation.exceptionOrNull()?.message ?: message(R.string.doc_engine_validation_before_save, "فشل التحقق من بنية الملف قبل الحفظ"),
                 )
             }
 
             val expectedSha = io.computeSha256(stagingFile)
                 ?: run {
                     stagingFile.delete()
-                    return@withContext DocumentSaveResult.Failure("تعذر حساب بصمة التحقق للملف المؤقت")
+                    return@withContext DocumentSaveResult.Failure(message(R.string.doc_engine_digest, "تعذر حساب بصمة التحقق للملف المؤقت"))
                 }
 
             detectConflict(targetFile, original)?.let {
@@ -167,7 +175,7 @@ class DocumentTransactionSaver(
                 val bak = allocateUniqueTempFile(parent, ".sfm_doc_bak_")
                     ?: run {
                         stagingFile.delete()
-                        return@withContext DocumentSaveResult.Failure("تعذر إنشاء نسخة احتياطية آمنة قبل الاستبدال")
+                        return@withContext DocumentSaveResult.Failure(message(R.string.doc_engine_backup_create, "تعذر إنشاء نسخة احتياطية آمنة قبل الاستبدال"))
                     }
                 backupFile = bak
                 copyVerified(targetFile, bak)
@@ -175,7 +183,7 @@ class DocumentTransactionSaver(
                     bak.delete()
                     stagingFile.delete()
                     return@withContext DocumentSaveResult.Failure(
-                        reason = "فشل التحقق من النسخة الاحتياطية؛ تم الإبقاء على الملف الأصلي دون تغيير",
+                        reason = message(R.string.doc_engine_backup_verify, "فشل التحقق من النسخة الاحتياطية؛ تم الإبقاء على الملف الأصلي دون تغيير"),
                         draftPreserved = draftSaved,
                     )
                 }
@@ -184,7 +192,7 @@ class DocumentTransactionSaver(
             draftSaved = saveRecoveryDraft(draftId, targetFile, stagingFile, expectedSha, backupFile, original.sha256)
             if (draftDir != null && !draftSaved) {
                 return@withContext DocumentSaveResult.Failure(
-                    reason = "تعذر حفظ سجل الاسترداد قبل نشر الملف",
+                    reason = message(R.string.doc_engine_journal, "تعذر حفظ سجل الاسترداد قبل نشر الملف"),
                     backupPreservedPath = backupFile?.absolutePath,
                 )
             }
@@ -210,7 +218,7 @@ class DocumentTransactionSaver(
             }
             if (!replaced) {
                 return@withContext DocumentSaveResult.Failure(
-                    reason = "تعذر استبدال الملف الوجهة بأمان",
+                    reason = message(R.string.doc_engine_replacement, "تعذر استبدال الملف الوجهة بأمان"),
                     backupPreservedPath = backupFile?.takeIf { it.exists() }?.absolutePath,
                     draftPreserved = draftSaved,
                 )
@@ -221,7 +229,7 @@ class DocumentTransactionSaver(
             val destSha = io.computeSha256(targetFile)
             if (destLen != writtenBytes || destSha != expectedSha) {
                 return@withContext DocumentSaveResult.Failure(
-                    reason = "فشل التحقق بعد الحفظ؛ تم الحفاظ على البيانات السابقة",
+                    reason = message(R.string.doc_engine_post_save_verify, "فشل التحقق بعد الحفظ؛ تم الحفاظ على البيانات السابقة"),
                     backupPreservedPath = backupFile?.absolutePath,
                     draftPreserved = draftSaved,
                 )
@@ -247,7 +255,7 @@ class DocumentTransactionSaver(
         } catch (t: Throwable) {
             if (stagingFile.exists()) stagingFile.delete()
             DocumentSaveResult.Failure(
-                reason = t.message ?: "فشلت عملية الحفظ الآمن",
+                reason = t.message ?: message(R.string.doc_engine_save_failed, "فشلت عملية الحفظ الآمن"),
                 backupPreservedPath = backupFile?.takeIf { it.exists() }?.absolutePath,
                 draftPreserved = draftSaved,
             )
@@ -263,15 +271,15 @@ class DocumentTransactionSaver(
     ): DocumentSaveResult = withContext(Dispatchers.IO) {
         val nameErr = FileOperationsEngine(io).validateEntryNameCode(destinationFile.name)
         if (nameErr != null) {
-            return@withContext DocumentSaveResult.Failure("اسم الملف غير صالح")
+            return@withContext DocumentSaveResult.Failure(message(R.string.doc_engine_invalid_name, "اسم الملف غير صالح"))
         }
         val parent = destinationFile.parentFile
-            ?: return@withContext DocumentSaveResult.Failure("المجلد الوجهة غير متاح")
+            ?: return@withContext DocumentSaveResult.Failure(message(R.string.doc_engine_destination_missing, "المجلد الوجهة غير متاح"))
         if (!io.exists(parent) || !io.isDirectory(parent)) {
-            return@withContext DocumentSaveResult.Failure("المجلد الوجهة غير موجود")
+            return@withContext DocumentSaveResult.Failure(message(R.string.doc_engine_destination_absent, "المجلد الوجهة غير موجود"))
         }
         if (!io.canWrite(parent)) {
-            return@withContext DocumentSaveResult.Failure("لا توجد صلاحية للكتابة في المجلد الوجهة")
+            return@withContext DocumentSaveResult.Failure(message(R.string.doc_engine_destination_write, "لا توجد صلاحية للكتابة في المجلد الوجهة"))
         }
         if (!overwrite && (io.exists(destinationFile) || io.isSymbolicLink(destinationFile))) {
             return@withContext DocumentSaveResult.DestinationExists(destinationFile)
@@ -301,33 +309,33 @@ class DocumentTransactionSaver(
         runCatching {
             val clean = fileName.trim()
             val nameErr = FileOperationsEngine(io).validateEntryNameCode(clean)
-            if (nameErr != null) throw IOException("اسم الملف غير صالح")
+            if (nameErr != null) throw IOException(message(R.string.doc_engine_invalid_name, "اسم الملف غير صالح"))
             if (!io.exists(parentDir) || !io.isDirectory(parentDir)) {
-                throw IOException("المجلد غير موجود")
+                throw IOException(message(R.string.doc_engine_folder_absent, "المجلد غير موجود"))
             }
             if (!io.canWrite(parentDir)) {
-                throw IOException("لا توجد صلاحية للكتابة في هذا المجلد")
+                throw IOException(message(R.string.doc_engine_folder_unwritable, "لا توجد صلاحية للكتابة في هذا المجلد"))
             }
             val target = File(parentDir, clean)
             if (io.exists(target) || io.isSymbolicLink(target)) {
-                throw IOException("يوجد ملف بنفس الاسم بالفعل")
+                throw IOException(message(R.string.doc_engine_name_exists, "يوجد ملف بنفس الاسم بالفعل"))
             }
             val staging = allocateUniqueTempFile(parentDir, ".sfm_doc_new_")
-                ?: throw IOException("تعذر إنشاء الملف المؤقت")
+                ?: throw IOException(message(R.string.doc_engine_temporary_file, "تعذر إنشاء الملف المؤقت"))
             try {
                 io.openOutputStream(staging, syncOnClose = true).use { out ->
                     writePayload(out)
                 }
                 val check = validator(staging)
                 if (check.isFailure) {
-                    throw check.exceptionOrNull() ?: IOException("فشل التحقق من بنية الملف الجديد")
+                    throw check.exceptionOrNull() ?: IOException(message(R.string.doc_engine_new_validation, "فشل التحقق من بنية الملف الجديد"))
                 }
                 when (io.moveNoReplace(staging, target)) {
                     MoveNoReplaceResult.SUCCESS -> Unit
-                    MoveNoReplaceResult.ALREADY_EXISTS -> throw IOException("يوجد ملف بنفس الاسم بالفعل")
-                    MoveNoReplaceResult.FAILED -> throw IOException("تعذر حفظ الملف الجديد")
+                    MoveNoReplaceResult.ALREADY_EXISTS -> throw IOException(message(R.string.doc_engine_name_exists, "يوجد ملف بنفس الاسم بالفعل"))
+                    MoveNoReplaceResult.FAILED -> throw IOException(message(R.string.doc_engine_new_save, "تعذر حفظ الملف الجديد"))
                 }
-                if (!io.exists(target)) throw IOException("تعذر التحقق من وجود الملف بعد الإنشاء")
+                if (!io.exists(target)) throw IOException(message(R.string.doc_engine_new_verify, "تعذر التحقق من وجود الملف بعد الإنشاء"))
                 target
             } catch (t: Throwable) {
                 if (staging.exists()) staging.delete()

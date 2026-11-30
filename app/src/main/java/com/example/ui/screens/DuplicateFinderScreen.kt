@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.bilingualLabel
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -172,7 +174,7 @@ fun DuplicateFinderScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = progress?.phase?.labelAr ?: stringResource(R.string.scanning_duplicates),
+                            text = progress?.phase?.let { bilingualLabel(it.labelAr, it.labelEn) } ?: stringResource(R.string.scanning_duplicates),
                             color = colors.textPrimary,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = NotoSansArabicFontFamily,
@@ -186,7 +188,7 @@ fun DuplicateFinderScreen(
                     progress?.let {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "${it.processedFiles}/${it.totalCandidateFiles} • ${it.groupsFound} مجموعة",
+                            text = stringResource(R.string.ui_duplicates_progress, it.processedFiles, it.totalCandidateFiles, it.groupsFound),
                             color = colors.textSecondary,
                             fontSize = 12.sp,
                             fontFamily = NotoSansArabicFontFamily,
@@ -210,7 +212,7 @@ fun DuplicateFinderScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "${scan.groups.size} مجموعة مكررة",
+                        text = stringResource(R.string.ui_duplicate_group_count, scan.groups.size),
                         color = colors.textPrimary,
                         fontWeight = FontWeight.Medium,
                         fontFamily = NotoSansArabicFontFamily,
@@ -263,7 +265,7 @@ fun DuplicateFinderScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
-                                        text = "${group.files.size} نسخ متطابقة",
+                                        text = stringResource(R.string.ui_duplicate_copy_count, group.files.size),
                                         color = colors.textPrimary,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,
@@ -373,7 +375,7 @@ fun DuplicateFinderScreen(
                 ) {
                     Column {
                         Text(
-                            text = "${selectedPaths.size} محدد",
+                            text = stringResource(R.string.ui_selection_count, selectedPaths.size),
                             color = colors.textPrimary,
                             fontWeight = FontWeight.Bold,
                             fontFamily = NotoSansArabicFontFamily,

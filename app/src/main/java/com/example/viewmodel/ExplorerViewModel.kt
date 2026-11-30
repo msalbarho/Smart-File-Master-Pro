@@ -1,5 +1,9 @@
 package com.example.viewmodel
 
+import androidx.annotation.StringRes
+import com.example.R
+import com.example.util.AppLanguage
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -62,6 +66,9 @@ class ExplorerViewModel @JvmOverloads constructor(
     val fileRepository: FileRepository = FileRepository(application),
     val settingsRepository: SettingsRepository = SettingsRepository(application),
 ) : AndroidViewModel(application) {
+    private fun appString(@StringRes id: Int, vararg args: Any): String =
+        AppLanguage.localizedContext(getApplication()).getString(id, *args)
+
 
     val settings: StateFlow<AppSettings> = settingsRepository.settingsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
@@ -161,12 +168,13 @@ class ExplorerViewModel @JvmOverloads constructor(
         recoveryJob = viewModelScope.launch {
             val documentDrafts = com.example.docs.DocumentTransactionSaver(
                 draftDir = File(getApplication<Application>().filesDir, "sfm_doc_drafts"),
+                messageContext = getApplication(),
             ).recoverCompletedSaves()
             val fileReport = fileRepository.recoverInterruptedTransactions()
             val report = fileReport.copy(
                 pendingUnresolvedCount = fileReport.pendingUnresolvedCount + documentDrafts.size,
                 errorReasons = fileReport.errorReasons + documentDrafts.map {
-                    "تم الاحتفاظ بمسودة مستند بعد انقطاع الحفظ: ${it.targetPath}"
+                    appString(R.string.ui_draft_recovered, it.targetPath)
                 },
             )
             if (report.restoredCount > 0 ||
@@ -387,7 +395,7 @@ class ExplorerViewModel @JvmOverloads constructor(
     fun openDirectory(paneId: PaneId, path: String) {
         val roots = _storageRoots.value
         if (roots.isNotEmpty() && !ExplorerStateHelpers.isPathWithinAccessibleRoots(path, roots)) {
-            _statusMessages.tryEmit("لا يمكن الانتقال خارج وحدات التخزين المتاحة")
+            _statusMessages.tryEmit(appString(R.string.ui_outside_storage))
             return
         }
         _installedApplicationPanes.value -= paneId
@@ -401,7 +409,7 @@ class ExplorerViewModel @JvmOverloads constructor(
     fun navigateToBreadcrumb(paneId: PaneId, path: String) {
         val roots = _storageRoots.value
         if (roots.isNotEmpty() && !ExplorerStateHelpers.isPathWithinAccessibleRoots(path, roots)) {
-            _statusMessages.tryEmit("لا يمكن الانتقال خارج وحدات التخزين المتاحة")
+            _statusMessages.tryEmit(appString(R.string.ui_outside_storage))
             return
         }
         _installedApplicationPanes.value -= paneId
@@ -414,7 +422,7 @@ class ExplorerViewModel @JvmOverloads constructor(
 
     fun switchStorageRoot(paneId: PaneId, root: StorageRoot) {
         if (!root.isAccessible) {
-            _statusMessages.tryEmit(getApplication<Application>().getString(com.example.R.string.device_storage_unavailable))
+            _statusMessages.tryEmit(appString(R.string.device_storage_unavailable))
             return
         }
         _installedApplicationPanes.value -= paneId
@@ -658,13 +666,13 @@ class ExplorerViewModel @JvmOverloads constructor(
 
     fun validateNewEntryName(name: String): String? {
         val code = fileRepository.engine.validateEntryNameCode(name) ?: return null
-        return OperationMessageLocalizer.errorMessage(getApplication(), code)
+        return OperationMessageLocalizer.errorMessage(AppLanguage.localizedContext(getApplication()), code)
     }
 
     fun validateRename(item: FileItem, newName: String): RenameValidationResult {
         return when (val res = fileRepository.engine.validateRename(File(item.path), newName)) {
             is RenameValidationResult.Invalid -> res.copy(
-                reason = OperationMessageLocalizer.errorMessage(getApplication(), res.errorCode, res.reason)
+                reason = OperationMessageLocalizer.errorMessage(AppLanguage.localizedContext(getApplication()), res.errorCode, res.reason)
             )
             else -> res
         }
@@ -677,14 +685,14 @@ class ExplorerViewModel @JvmOverloads constructor(
             recoveryJob.join()
             fileRepository.createFolder(currentPath, name)
                 .onSuccess {
-                    _statusMessages.tryEmit("تم إنشاء المجلد: ${it.name}")
+                    _statusMessages.tryEmit(appString(R.string.ui_folder_created, it.name))
                     refreshAffectedPanes(currentPath, it.absolutePath)
                 }
                 .onFailure { err ->
                     val msg = if (err is FileOperationException) {
-                        OperationMessageLocalizer.errorMessage(getApplication(), err.errorCode, err.message.orEmpty())
+                        OperationMessageLocalizer.errorMessage(AppLanguage.localizedContext(getApplication()), err.errorCode, err.message.orEmpty())
                     } else {
-                        err.message ?: "تعذر إنشاء المجلد"
+                        err.message ?: appString(R.string.ui_folder_create_error)
                     }
                     _statusMessages.tryEmit(msg)
                 }
@@ -698,14 +706,14 @@ class ExplorerViewModel @JvmOverloads constructor(
             recoveryJob.join()
             fileRepository.createFile(currentPath, name)
                 .onSuccess {
-                    _statusMessages.tryEmit("تم إنشاء الملف: ${it.name}")
+                    _statusMessages.tryEmit(appString(R.string.ui_file_created, it.name))
                     refreshAffectedPanes(currentPath, it.absolutePath)
                 }
                 .onFailure { err ->
                     val msg = if (err is FileOperationException) {
-                        OperationMessageLocalizer.errorMessage(getApplication(), err.errorCode, err.message.orEmpty())
+                        OperationMessageLocalizer.errorMessage(AppLanguage.localizedContext(getApplication()), err.errorCode, err.message.orEmpty())
                     } else {
-                        err.message ?: "تعذر إنشاء الملف"
+                        err.message ?: appString(R.string.ui_file_create_error)
                     }
                     _statusMessages.tryEmit(msg)
                 }
@@ -732,7 +740,7 @@ class ExplorerViewModel @JvmOverloads constructor(
         if (isShowingInstalledApplications(paneId)) return
         val currentPath = getPane(paneId).currentPath
         if (currentPath.isBlank()) {
-            _statusMessages.tryEmit("المجلد الحالي غير متاح")
+            _statusMessages.tryEmit(appString(R.string.ui_current_folder_unavailable))
             return
         }
         val finalName = normalizeDocumentFileName(rawName, kind)
@@ -746,6 +754,7 @@ class ExplorerViewModel @JvmOverloads constructor(
             val parentDir = File(currentPath)
             val saver = com.example.docs.DocumentTransactionSaver(
                 draftDir = File(getApplication<Application>().filesDir, "sfm_doc_drafts"),
+                messageContext = getApplication(),
             )
             val result = when (kind) {
                 NewDocumentKind.TXT -> saver.createNewDocument(
@@ -773,15 +782,15 @@ class ExplorerViewModel @JvmOverloads constructor(
             }
             result
                 .onSuccess { created ->
-                    _statusMessages.tryEmit("تم إنشاء المستند: ${created.name}")
+                    _statusMessages.tryEmit(appString(R.string.ui_document_created, created.name))
                     refreshAffectedPanes(currentPath, created.absolutePath)
                     onCreated(created)
                 }
                 .onFailure { err ->
                     val msg = if (err is FileOperationException) {
-                        OperationMessageLocalizer.errorMessage(getApplication(), err.errorCode, err.message.orEmpty())
+                        OperationMessageLocalizer.errorMessage(AppLanguage.localizedContext(getApplication()), err.errorCode, err.message.orEmpty())
                     } else {
-                        err.message ?: "تعذر إنشاء المستند"
+                        err.message ?: appString(R.string.ui_document_create_error)
                     }
                     _statusMessages.tryEmit(msg)
                 }
@@ -796,14 +805,14 @@ class ExplorerViewModel @JvmOverloads constructor(
             fileRepository.renameItem(path, newName)
                 .onSuccess { renamed ->
                     clearSelection(paneId)
-                    _statusMessages.tryEmit("تمت إعادة التسمية إلى ${renamed.name}")
+                    _statusMessages.tryEmit(appString(R.string.ui_renamed_to, renamed.name))
                     refreshAffectedPanes(currentPath, path, renamed.absolutePath)
                 }
                 .onFailure { err ->
                     val msg = if (err is FileOperationException) {
-                        OperationMessageLocalizer.errorMessage(getApplication(), err.errorCode, err.message.orEmpty())
+                        OperationMessageLocalizer.errorMessage(AppLanguage.localizedContext(getApplication()), err.errorCode, err.message.orEmpty())
                     } else {
-                        err.message ?: "فشلت إعادة التسمية"
+                        err.message ?: appString(R.string.ui_rename_error)
                     }
                     _statusMessages.tryEmit(msg)
                 }
@@ -814,7 +823,7 @@ class ExplorerViewModel @JvmOverloads constructor(
         if (isShowingInstalledApplications(paneId)) return
         if (paths.isEmpty()) return
         if (activeOperationJob?.isActive == true) {
-            _statusMessages.tryEmit("توجد عملية أخرى قيد التنفيذ حالياً")
+            _statusMessages.tryEmit(appString(R.string.ui_operation_busy))
             return
         }
 
@@ -838,7 +847,7 @@ class ExplorerViewModel @JvmOverloads constructor(
                     if (!isShowingInstalledApplications(opposite)) {
                         reloadPane(opposite)
                     }
-                    _statusMessages.tryEmit("تم نقل ${trashResult.succeededPaths.size} عنصر إلى سلة المحذوفات")
+                    _statusMessages.tryEmit(appString(R.string.ui_moved_to_trash, trashResult.succeededPaths.size))
                 }
                 if (trashResult.unsupportedPaths.isNotEmpty()) {
                     // Never silently fall back to permanent deletion; require separate explicit confirmation
@@ -899,12 +908,12 @@ class ExplorerViewModel @JvmOverloads constructor(
         val targetPaneId = oppositePane(sourcePaneId)
         val capturedSources = (explicitPaths ?: sourcePane.selectedPaths.toList()).distinct()
         if (capturedSources.isEmpty()) {
-            _statusMessages.tryEmit("حدد ملفاً أو مجلداً أولاً")
+            _statusMessages.tryEmit(appString(R.string.ui_select_items_first))
             return
         }
         val targetDir = filesystemPath(targetPaneId).orEmpty()
         if (targetDir.isBlank()) {
-            _statusMessages.tryEmit("مسار اللوحة المقابلة غير متاح")
+            _statusMessages.tryEmit(appString(R.string.ui_opposite_pane_unavailable))
             return
         }
         val bytes = ExplorerStateHelpers.computeSelectedBytes(
@@ -944,11 +953,11 @@ class ExplorerViewModel @JvmOverloads constructor(
         val capturedTargetDir = filesystemPath(oppositePane(sourcePaneId)).orEmpty()
 
         if (capturedSources.isEmpty()) {
-            _statusMessages.tryEmit("حدد ملفاً أو مجلداً أولاً")
+            _statusMessages.tryEmit(appString(R.string.ui_select_items_first))
             return null
         }
         if (capturedTargetDir.isBlank()) {
-            _statusMessages.tryEmit("مسار اللوحة المقابلة غير متاح")
+            _statusMessages.tryEmit(appString(R.string.ui_opposite_pane_unavailable))
             return null
         }
         return launchTransferOperation(
@@ -967,11 +976,11 @@ class ExplorerViewModel @JvmOverloads constructor(
         val capturedTargetDir = filesystemPath(oppositePane(sourcePaneId)).orEmpty()
 
         if (capturedSources.isEmpty()) {
-            _statusMessages.tryEmit("حدد ملفاً أو مجلداً أولاً")
+            _statusMessages.tryEmit(appString(R.string.ui_select_items_first))
             return null
         }
         if (capturedTargetDir.isBlank()) {
-            _statusMessages.tryEmit("مسار اللوحة المقابلة غير متاح")
+            _statusMessages.tryEmit(appString(R.string.ui_opposite_pane_unavailable))
             return null
         }
         return launchTransferOperation(
@@ -995,8 +1004,8 @@ class ExplorerViewModel @JvmOverloads constructor(
         )
         clearSelection(paneId)
         _statusMessages.tryEmit(
-            if (isMove) "تم قص ${captured.size} عنصر للنقل — انتقل للمجلد الهدف واضغط لصق"
-            else "تم نسخ ${captured.size} عنصر للحافظة — انتقل للمجلد الهدف واضغط لصق"
+            if (isMove) appString(R.string.ui_clipboard_cut, captured.size)
+            else appString(R.string.ui_clipboard_copy, captured.size)
         )
     }
 
@@ -1052,7 +1061,7 @@ class ExplorerViewModel @JvmOverloads constructor(
         fromCutClipboard: Boolean,
     ): Job? {
         if (activeOperationJob?.isActive == true) {
-            _statusMessages.tryEmit("توجد عملية أخرى قيد التنفيذ حالياً")
+            _statusMessages.tryEmit(appString(R.string.ui_operation_busy))
             return null
         }
         val immutableSources = sourcePaths.toList()
@@ -1140,7 +1149,7 @@ class ExplorerViewModel @JvmOverloads constructor(
         }
         refreshAffectedPanes(*affected.toTypedArray())
 
-        val localized = OperationMessageLocalizer.localizeResult(getApplication(), result)
+        val localized = OperationMessageLocalizer.localizeResult(AppLanguage.localizedContext(getApplication()), result)
         if (!fromCutClipboard) {
             if (localized.status == OperationStatus.SUCCESS) {
                 clearSelection(sourcePaneToUpdate)
@@ -1205,7 +1214,7 @@ class ExplorerViewModel @JvmOverloads constructor(
         if (isShowingInstalledApplications(paneId)) return
         if (paths.isEmpty()) return
         if (activeOperationJob?.isActive == true) {
-            _statusMessages.tryEmit("توجد عملية أخرى قيد التنفيذ حالياً")
+            _statusMessages.tryEmit(appString(R.string.ui_operation_busy))
             return
         }
         val currentDir = getPane(paneId).currentPath
@@ -1226,10 +1235,10 @@ class ExplorerViewModel @JvmOverloads constructor(
                     onProgress = { _operationProgress.value = it },
                 ).onSuccess { file ->
                     clearSelection(paneId)
-                    _statusMessages.tryEmit("تم الضغط إلى ${file.name}")
+                    _statusMessages.tryEmit(appString(R.string.ui_archive_created, file.name))
                     refreshAffectedPanes(currentDir, file.absolutePath)
                 }.onFailure {
-                    _statusMessages.tryEmit(if (it is com.example.data.ArchiveCancelledException) "تم إلغاء الضغط" else it.message ?: "فشل الضغط")
+                    _statusMessages.tryEmit(if (it is com.example.data.ArchiveCancelledException) appString(R.string.ui_archive_creation_cancelled) else it.message ?: appString(R.string.ui_archive_creation_failed))
                 }
             } finally {
                 _operationProgress.value = null
@@ -1267,7 +1276,7 @@ class ExplorerViewModel @JvmOverloads constructor(
     ) {
         if (isShowingInstalledApplications(paneId)) return
         if (activeOperationJob?.isActive == true) {
-            _statusMessages.tryEmit("توجد عملية أخرى قيد التنفيذ حالياً")
+            _statusMessages.tryEmit(appString(R.string.ui_operation_busy))
             return
         }
         operationCancelledFlag.set(false)
@@ -1282,10 +1291,10 @@ class ExplorerViewModel @JvmOverloads constructor(
                     isCancelled = { operationCancelledFlag.get() },
                     onProgress = { _operationProgress.value = it },
                 ).onSuccess { folder ->
-                    _statusMessages.tryEmit("تم فك الضغط في ${folder.name}")
+                    _statusMessages.tryEmit(appString(R.string.ui_archive_extracted, folder.name))
                     refreshAffectedPanes(destinationDirectory, folder.absolutePath)
                 }.onFailure {
-                    _statusMessages.tryEmit(if (it is com.example.data.ArchiveCancelledException) "تم إلغاء فك الضغط" else it.message ?: "تعذر فك ضغط الأرشيف")
+                    _statusMessages.tryEmit(if (it is com.example.data.ArchiveCancelledException) appString(R.string.ui_archive_extraction_cancelled) else it.message ?: appString(R.string.ui_archive_extraction_failed))
                 }
             } finally {
                 _operationProgress.value = null
@@ -1304,7 +1313,7 @@ class ExplorerViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             val wasFav = favorites.value.contains(path)
             settingsRepository.toggleFavorite(path)
-            _statusMessages.tryEmit(if (wasFav) "تمت الإزالة من المفضلة" else "تمت الإضافة إلى المفضلة")
+            _statusMessages.tryEmit(if (wasFav) appString(R.string.ui_removed_favorite) else appString(R.string.ui_added_favorite))
         }
     }
 
@@ -1458,7 +1467,7 @@ class ExplorerViewModel @JvmOverloads constructor(
             updatePane(paneId) {
                 it.copy(
                     currentPath = path,
-                    rootTitle = root?.title ?: it.rootTitle.ifEmpty { "التخزين" },
+                    rootTitle = root?.title ?: it.rootTitle.ifEmpty { appString(R.string.ui_storage_label) },
                     rootPath = root?.path ?: it.rootPath.ifEmpty { path },
                     items = items,
                     selectedPaths = reconciledSelection,
@@ -1478,7 +1487,7 @@ class ExplorerViewModel @JvmOverloads constructor(
             updatePane(paneId) {
                 it.copy(
                     isLoading = false,
-                    errorMessage = err.message ?: "تعذر فتح المجلد",
+                    errorMessage = err.message ?: appString(R.string.ui_folder_open_error),
                 )
             }
         }

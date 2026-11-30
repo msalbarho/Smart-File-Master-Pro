@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.bilingualLabel
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -208,7 +210,7 @@ fun RecycleBinScreen(
                         fontFamily = NotoSansArabicFontFamily,
                     )
                     Text(
-                        text = "${trashEntries.size} عنصر • ${FileFormatters.formatSize(totalTrashBytes)}",
+                        text = stringResource(R.string.ui_trash_summary, trashEntries.size, FileFormatters.formatSize(totalTrashBytes)),
                         color = colors.textSecondary,
                         fontSize = 12.sp,
                         fontFamily = NotoSansArabicFontFamily,
@@ -246,7 +248,7 @@ fun RecycleBinScreen(
                 FilterChip(
                     selected = sortField == field,
                     onClick = { viewModel.setTrashSort(field) },
-                    label = { Text(field.labelAr, fontSize = 12.sp, fontFamily = NotoSansArabicFontFamily) },
+                    label = { Text(bilingualLabel(field.labelAr, field.labelEn), fontSize = 12.sp, fontFamily = NotoSansArabicFontFamily) },
                 )
             }
         }

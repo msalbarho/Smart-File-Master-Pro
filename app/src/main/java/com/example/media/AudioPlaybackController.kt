@@ -1,5 +1,7 @@
 package com.example.media
 
+import com.example.R
+import com.example.util.AppLanguage
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -422,7 +424,7 @@ class AudioPlaybackController private constructor(
 
         if (!file.exists() || !file.isFile || file.length() <= 0L) {
             _state.value = _state.value.copy(
-                errorMessage = "تعذر تشغيل المقطع الصوتي: الملف غير موجود أو فارغ",
+                errorMessage = AppLanguage.localizedContext(appContext).getString(R.string.ui_missing_audio),
             )
             return
         }
@@ -476,7 +478,7 @@ class AudioPlaybackController private constructor(
                 _state.value = _state.value.copy(
                     isPlaying = false,
                     isPrepared = false,
-                    errorMessage = "تعذر تشغيل المقطع الصوتي أو الصيغة غير مدعومة ($what/$extra)",
+                    errorMessage = AppLanguage.localizedContext(appContext).getString(R.string.ui_audio_codec_error, what, extra),
                 )
                 updateMediaSessionState()
             },
@@ -597,7 +599,12 @@ class AudioPlaybackController private constructor(
         runCatching {
             val builder = MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, meta.title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, meta.artist.ifBlank { "فنان غير معروف" })
+                .putString(
+                    MediaMetadata.METADATA_KEY_ARTIST,
+                    meta.artist.ifBlank {
+                        AppLanguage.localizedContext(appContext).getString(R.string.audio_unknown_artist)
+                    },
+                )
                 .putString(MediaMetadata.METADATA_KEY_ALBUM, meta.album)
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, meta.durationMs)
             meta.artwork?.let { bmp ->

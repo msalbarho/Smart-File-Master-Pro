@@ -99,6 +99,7 @@ data class FileIconSpec(
     val foregroundColor: Color = Color.White,
     val accentColor: Color = Color.White,
     val isLightSurface: Boolean = false,
+    val glyphPanelColor: Color? = null,
 )
 
 object FileIconCatalog {
@@ -151,7 +152,11 @@ object FileIconCatalog {
     )
 
     private val SPEC_DOC = docSpec("DOC")
-    private val SPEC_DOCX = docSpec("DOCX")
+    private val SPEC_DOCX = docSpec("DOCX").copy(
+        isLightSurface = true,
+        glyphPanelColor = Color(0xFFF1F5F9),
+        foregroundColor = Color(0xFF1744AB),
+    )
     private val SPEC_ODT = FileIconSpec(
         shape = FileIconShape.FOLDED_PAGE,
         glyph = FileIconGlyph.TEXT_LINES,
@@ -173,7 +178,11 @@ object FileIconCatalog {
     )
 
     private val SPEC_XLS = xlsSpec("XLS", FileIconGlyph.TABLE_GRID)
-    private val SPEC_XLSX = xlsSpec("XLSX", FileIconGlyph.LETTER_X)
+    private val SPEC_XLSX = xlsSpec("XLSX", FileIconGlyph.LETTER_X).copy(
+        isLightSurface = true,
+        glyphPanelColor = Color(0xFFF1F5F9),
+        foregroundColor = Color(0xFF166534),
+    )
     private val SPEC_XLSM = xlsSpec("XLSM", FileIconGlyph.LETTER_X)
     private val SPEC_XLSB = xlsSpec("XLSB", FileIconGlyph.TABLE_GRID)
     private val SPEC_ODS = xlsSpec("ODS", FileIconGlyph.TABLE_GRID)
@@ -207,7 +216,11 @@ object FileIconCatalog {
     )
 
     private val SPEC_PPT = pptSpec("PPT", FileIconGlyph.PIE_CHART)
-    private val SPEC_PPTX = pptSpec("PPTX", FileIconGlyph.LETTER_P)
+    private val SPEC_PPTX = pptSpec("PPTX", FileIconGlyph.LETTER_P).copy(
+        isLightSurface = true,
+        glyphPanelColor = Color(0xFFF1F5F9),
+        foregroundColor = Color(0xFF9A3412),
+    )
     private val SPEC_ODP = FileIconSpec(
         shape = FileIconShape.FOLDED_PAGE,
         glyph = FileIconGlyph.PIE_CHART,
@@ -241,10 +254,11 @@ object FileIconCatalog {
     private val SPEC_EPUB = ebookSpec("EPUB")
 
     private val SPEC_PSD = FileIconSpec(
-        shape = FileIconShape.ROUNDED_CARD,
+        shape = FileIconShape.FOLDED_PAGE,
         glyph = FileIconGlyph.PS_MARK,
         topColor = Color(0xFF1E3A8A),
         bottomColor = Color(0xFF0F172A),
+        foldColor = Color(0xFF9EDCFB),
         badgeLabel = "PSD",
         badgeColor = Color(0xFF0284C7),
         foregroundColor = Color(0xFF38BDF8),
@@ -252,10 +266,11 @@ object FileIconCatalog {
     )
 
     private val SPEC_AI = FileIconSpec(
-        shape = FileIconShape.ROUNDED_CARD,
+        shape = FileIconShape.FOLDED_PAGE,
         glyph = FileIconGlyph.AI_MARK,
         topColor = Color(0xFF7C2D12),
         bottomColor = Color(0xFF271104),
+        foldColor = Color(0xFFFDBA74),
         badgeLabel = "AI",
         badgeColor = Color(0xFFEA580C),
         foregroundColor = Color(0xFFFB923C),
@@ -859,15 +874,20 @@ object FileIconCatalog {
 
     fun resolveFileIconSpec(item: FileItem): FileIconSpec {
         val ext = item.extension.trim().trimStart('.').lowercase(Locale.ROOT)
-            .ifEmpty { FileCategory.extractCompoundExtension(item.name) }
+            .ifEmpty { iconExtension(item.name) }
         return resolveByExtensionAndCategory(ext, item.category)
     }
 
     fun resolveFileIconSpec(fileName: String, mimeType: String? = null): FileIconSpec {
-        val ext = FileCategory.extractCompoundExtension(fileName)
+        val ext = iconExtension(fileName)
         val cat = FileCategory.fromNameAndMime(fileName, isDirectory = false, mimeType = mimeType)
         return resolveByExtensionAndCategory(ext, cat)
     }
+
+    private fun iconExtension(fileName: String): String =
+        FileCategory.extractCompoundExtension(fileName).ifEmpty {
+            if (fileName.equals(".env", ignoreCase = true)) "env" else ""
+        }
 
     fun resolveByExtensionAndCategory(extension: String, category: FileCategory): FileIconSpec {
         val ext = extension.trim().trimStart('.').lowercase(Locale.ROOT)

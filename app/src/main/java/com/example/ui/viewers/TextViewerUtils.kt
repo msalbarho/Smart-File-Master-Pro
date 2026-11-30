@@ -1,10 +1,12 @@
 package com.example.ui.viewers
 
+import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import com.example.R
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
@@ -13,7 +15,7 @@ import java.nio.charset.CodingErrorAction
 import java.util.Locale
 
 enum class TextEncodingChoice(val label: String, val charsetName: String?) {
-    AUTO("تلقائي", null),
+    AUTO("", null),
     UTF_8("UTF-8", "UTF-8"),
     UTF_16LE("UTF-16LE", "UTF-16LE"),
     UTF_16BE("UTF-16BE", "UTF-16BE"),
@@ -29,7 +31,7 @@ data class LoadedTextDocument(
     val loadedBytes: Int = 0,
     val isTruncated: Boolean = false,
     val looksBinary: Boolean = false,
-    val errorMessage: String? = null,
+    @StringRes val errorMessageRes: Int? = null,
 )
 
 object TextViewerUtils {
@@ -50,7 +52,7 @@ object TextViewerUtils {
         maxBytes: Int = DEFAULT_MAX_BYTES,
     ): LoadedTextDocument {
         if (!file.exists() || !file.isFile) {
-            return LoadedTextDocument(errorMessage = "الملف غير موجود")
+            return LoadedTextDocument(errorMessageRes = R.string.err_file_not_found)
         }
         return runCatching {
             val totalSize = file.length()
@@ -76,7 +78,7 @@ object TextViewerUtils {
                 encodingChoice = encodingChoice,
             )
         }.getOrElse {
-            LoadedTextDocument(errorMessage = "تعذر قراءة الملف: ${it.message ?: "خطأ غير معروف"}")
+            LoadedTextDocument(errorMessageRes = R.string.err_read_failure)
         }
     }
 

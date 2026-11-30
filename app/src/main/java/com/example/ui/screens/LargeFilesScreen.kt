@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.bilingualLabel
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -158,7 +160,7 @@ fun LargeFilesScreen(
                 FilterChip(
                     selected = sortField == field,
                     onClick = { viewModel.setLargeFilesSort(field) },
-                    label = { Text(field.labelAr, fontSize = 12.sp, fontFamily = NotoSansArabicFontFamily) },
+                    label = { Text(bilingualLabel(field.labelAr, field.labelEn), fontSize = 12.sp, fontFamily = NotoSansArabicFontFamily) },
                 )
             }
         }
@@ -179,7 +181,7 @@ fun LargeFilesScreen(
                 FilterChip(
                     selected = bucketFilter == bucket,
                     onClick = { viewModel.setLargeFilesBucketFilter(bucket) },
-                    label = { Text(bucket.labelAr, fontSize = 12.sp, fontFamily = NotoSansArabicFontFamily) },
+                    label = { Text(bilingualLabel(bucket.labelAr, bucket.labelEn), fontSize = 12.sp, fontFamily = NotoSansArabicFontFamily) },
                 )
             }
         }
@@ -298,7 +300,7 @@ fun LargeFilesScreen(
                 ) {
                     Column {
                         Text(
-                            text = "${selectedPaths.size} محدد",
+                            text = stringResource(R.string.ui_selection_count, selectedPaths.size),
                             color = colors.textPrimary,
                             fontWeight = FontWeight.Bold,
                             fontFamily = NotoSansArabicFontFamily,

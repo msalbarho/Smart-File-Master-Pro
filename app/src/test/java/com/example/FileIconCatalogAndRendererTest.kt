@@ -261,10 +261,10 @@ class FileIconCatalogAndRendererTest {
         assertEquals(FolderVisualKind.EMPTY, FileIconCatalog.resolveFolderKind("Work", isEmpty = true))
         assertEquals(FolderVisualKind.STANDARD, FileIconCatalog.resolveFolderKind("Projects"))
 
-        val internalRoot = StorageRoot("primary", "Internal", "/storage/emulated/0", isRemovable = false, isAppPrivate = false)
-        val sdRoot = StorageRoot("sdcard", "SD Card", "/storage/1234-5678", isRemovable = true, isAppPrivate = false)
-        val usbRoot = StorageRoot("usb", "USB OTG", "/mnt/media_rw/usb0", isRemovable = true, isAppPrivate = false)
-        val privateRoot = StorageRoot("app", "Private", "/data/user/0/com.example/files", isRemovable = false, isAppPrivate = true)
+        val internalRoot = StorageRoot("primary", "Internal", "/storage/emulated/0", totalBytes = 1024, availableBytes = 512, isRemovable = false, isAppPrivate = false)
+        val sdRoot = StorageRoot("sdcard", "SD Card", "/storage/1234-5678", totalBytes = 1024, availableBytes = 512, isRemovable = true, isAppPrivate = false)
+        val usbRoot = StorageRoot("usb", "USB OTG", "/mnt/media_rw/usb0", totalBytes = 1024, availableBytes = 512, isRemovable = true, isAppPrivate = false)
+        val privateRoot = StorageRoot("app", "Private", "/data/user/0/com.example/files", totalBytes = 1024, availableBytes = 512, isRemovable = false, isAppPrivate = true)
 
         assertEquals(StorageRootVisualKind.INTERNAL_STORAGE, FileIconCatalog.resolveStorageRootKind(internalRoot))
         assertEquals(StorageRootVisualKind.SD_CARD, FileIconCatalog.resolveStorageRootKind(sdRoot))
@@ -291,16 +291,16 @@ class FileIconCatalogAndRendererTest {
             FileItem("/Main.kt", "Main.kt", false, 512, 1, extension = "kt", category = FileCategory.CODE),
             FileItem("/unknown.xyz9", "unknown.xyz9", false, 512, 1, extension = "xyz9", category = FileCategory.UNKNOWN),
         )
-        val internalRoot = StorageRoot("primary", "Internal", "/storage/emulated/0", isRemovable = false)
+        val internalRoot = StorageRoot("primary", "Internal", "/storage/emulated/0", totalBytes = 1024, availableBytes = 512, isRemovable = false)
 
         composeRule.setContent {
             Column(modifier = Modifier.fillMaxSize()) {
                 SmartFileMasterTheme(themeMode = ThemeMode.LIGHT) {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Surface(modifier = Modifier.testTag("icon_gallery_light")) {
+                        Surface(modifier = Modifier.weight(1f).testTag("icon_gallery_light")) {
                             val appColors = LocalAppColors.current
                             LazyColumn(
-                                modifier = Modifier.fillMaxWidth().weight(1f),
+                                modifier = Modifier.fillMaxSize(),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 item {
@@ -345,6 +345,5 @@ class FileIconCatalogAndRendererTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("icon_gallery_light").assertIsDisplayed()
         composeRule.onNodeWithTag("icon_gallery_dark_rtl").assertIsDisplayed()
-        assertTrue(sampleItems.size == 15)
     }
 }

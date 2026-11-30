@@ -172,16 +172,16 @@ fun PdfViewerScreen(
         var opened: PdfSessionHolder? = null
         try {
             if (!file.exists() || !file.isFile || file.length() <= 0L) {
-                errorMessage = "ملف PDF غير موجود أو فارغ"
+                errorMessage = context.getString(R.string.ui_missing_pdf)
             } else if (!hasPdfSignature(file)) {
-                errorMessage = "تعذر فتح مستند PDF: الملف تالف أو ليس بصيغة PDF صالحة"
+                errorMessage = context.getString(R.string.ui_invalid_pdf)
             } else {
                 val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
                 val renderer = PdfRenderer(pfd)
                 if (renderer.pageCount <= 0) {
                     runCatching { renderer.close() }
                     runCatching { pfd.close() }
-                    errorMessage = "مستند PDF لا يحتوي على أي صفحات"
+                    errorMessage = context.getString(R.string.ui_no_pdf_pages)
                 } else {
                     opened = PdfSessionHolder(pfd, renderer)
                     pageCount = renderer.pageCount
@@ -192,9 +192,9 @@ fun PdfViewerScreen(
         } catch (_: SecurityException) {
             errorMessage = context.getString(R.string.pdf_encrypted_error)
         } catch (e: Exception) {
-            errorMessage = "تعذر فتح مستند PDF: ${e.message ?: "ملف غير صالح أو تالف"}"
+            errorMessage = context.getString(R.string.ui_invalid_pdf)
         } catch (le: LinkageError) {
-            errorMessage = "عارض PDF النظامي غير مدعوم في هذه البيئة (${le.javaClass.simpleName})"
+            errorMessage = context.getString(R.string.ui_pdf_not_supported)
         }
 
         onDispose {
@@ -479,7 +479,7 @@ fun PdfViewerScreen(
                             },
                             enabled = visiblePageIndex > 0,
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "السابق")
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = stringResource(R.string.cd_previous_track))
                         }
                         Text(
                             text = "${visiblePageIndex + 1} / $pageCount",
@@ -499,7 +499,7 @@ fun PdfViewerScreen(
                             },
                             enabled = visiblePageIndex < pageCount - 1,
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "التالي")
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = stringResource(R.string.cd_next_track))
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -513,7 +513,7 @@ fun PdfViewerScreen(
                         }) {
                             Icon(
                                 imageVector = if (scale > 1.2f) Icons.Rounded.ZoomOut else Icons.Rounded.ZoomIn,
-                                contentDescription = "تكبير",
+                                contentDescription = stringResource(R.string.ui_zoom_in),
                             )
                         }
                         IconButton(onClick = { isFullscreen = !isFullscreen }) {
@@ -543,7 +543,7 @@ fun PdfViewerScreen(
                 OutlinedTextField(
                     value = pageInput,
                     onValueChange = { if (it.length <= 6) pageInput = it.filter(Char::isDigit) },
-                    label = { Text("رقم الصفحة (1 - $pageCount)", fontFamily = NotoSansArabicFontFamily) },
+                    label = { Text(stringResource(R.string.ui_page_number, pageCount), fontFamily = NotoSansArabicFontFamily) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     isError = pageInput.isNotEmpty() && !isValid,

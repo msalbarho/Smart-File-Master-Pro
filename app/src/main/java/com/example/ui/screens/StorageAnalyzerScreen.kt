@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.ui.bilingualLabel
+
+import androidx.compose.ui.res.pluralStringResource
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -227,7 +231,7 @@ private fun StorageOverviewContent(
                         scanProgress?.let { prog ->
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "${prog.scannedFiles} ملف • ${FileFormatters.formatSize(prog.scannedBytes)}",
+                                text = stringResource(R.string.ui_scanned_size, prog.scannedFiles, FileFormatters.formatSize(prog.scannedBytes)),
                                 color = colors.textSecondary,
                                 fontSize = 12.sp,
                                 fontFamily = NotoSansArabicFontFamily,
@@ -266,7 +270,7 @@ private fun StorageOverviewContent(
                     ) {
                         AnalyzerActionTile(
                             title = stringResource(R.string.large_files_title),
-                            subtitle = "${analysis.allLargeCandidates.size} ملف",
+                            subtitle = pluralStringResource(R.plurals.ui_file_count, analysis.allLargeCandidates.size, analysis.allLargeCandidates.size),
                             icon = Icons.Rounded.FileOpen,
                             accentColor = colors.folderGold,
                             onClick = { viewModel.navigateToSubScreen(AnalyzerSubScreen.LARGE_FILES) },
@@ -431,7 +435,7 @@ private fun StorageOverviewContent(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = "${dir.fileCount} ملف",
+                                    text = pluralStringResource(R.plurals.ui_file_count, dir.fileCount, dir.fileCount),
                                     color = colors.textSecondary,
                                     fontSize = 11.sp,
                                     fontFamily = NotoSansArabicFontFamily,
@@ -633,7 +637,7 @@ private fun StorageSummaryCard(
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = item.bucket.labelAr,
+                        text = bilingualLabel(item.bucket.labelAr, item.bucket.labelEn),
                         color = colors.textPrimary,
                         fontSize = 14.sp,
                         fontFamily = NotoSansArabicFontFamily,

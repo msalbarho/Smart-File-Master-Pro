@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
@@ -40,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +54,7 @@ import com.example.ui.theme.LocalAppColors
 import com.example.ui.theme.LocalSkySurfaceStyle
 import com.example.ui.theme.NotoSansArabicFontFamily
 import com.example.ui.theme.SuccessGreen
+import com.example.util.AppLanguage
 
 @Composable
 fun SettingsScreen(
@@ -64,6 +68,8 @@ fun SettingsScreen(
     onToggleConfirmDelete: (Boolean) -> Unit,
     onToggleStartDualPane: (Boolean) -> Unit,
     onRequestAllFilesAccess: () -> Unit,
+    language: AppLanguage = AppLanguage.ARABIC,
+    onLanguageChange: (AppLanguage) -> Unit = {},
 ) {
     val appColors = LocalAppColors.current
     val skySurfaceStyle = LocalSkySurfaceStyle.current
@@ -96,7 +102,35 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .background(skySurfaceStyle.listSurface),
         ) {
-            SectionHeader("المظهر")
+            SectionHeader(stringResource(R.string.setting_language))
+            Column(Modifier.selectableGroup()) {
+                AppLanguage.entries.forEach { option ->
+                    val selected = option == language
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 50.dp)
+                            .selectable(selected, role = Role.RadioButton) { onLanguageChange(option) }
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(when (option) {
+                                AppLanguage.ARABIC -> R.string.setting_language_ar
+                                AppLanguage.ENGLISH -> R.string.setting_language_en
+                            }),
+                            color = appColors.textPrimary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        RadioButton(
+                            selected = selected,
+                            onClick = null,
+                            colors = RadioButtonDefaults.colors(selectedColor = appColors.activeAccent),
+                        )
+                    }
+                }
+            }
+            SectionHeader(stringResource(R.string.setting_appearance))
             ThemeMode.entries.forEach { mode ->
                 Row(
                     modifier = Modifier
@@ -114,7 +148,11 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = mode.labelAr,
+                        text = stringResource(when (mode) {
+                            ThemeMode.SYSTEM -> R.string.setting_theme_system
+                            ThemeMode.LIGHT -> R.string.setting_theme_light
+                            ThemeMode.DARK -> R.string.setting_theme_dark
+                        }),
                         fontFamily = NotoSansArabicFontFamily,
                         fontSize = 14.5.sp,
                         color = appColors.textPrimary,
@@ -237,7 +275,7 @@ fun SettingsScreen(
                             contentAlignment = Alignment.BottomStart,
                         ) {
                             Text(
-                                text = if (appColors.isDark) "مظهر الليل • سماء حية" else "مظهر النهار • سماء حية",
+                                text = if (appColors.isDark) stringResource(R.string.setting_night_preview) else stringResource(R.string.setting_day_preview),
                                 fontFamily = NotoSansArabicFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
@@ -249,31 +287,31 @@ fun SettingsScreen(
             }
             HorizontalDivider(thickness = 0.5.dp, color = appColors.divider)
 
-            SectionHeader("تصفح الملفات")
+            SectionHeader(stringResource(R.string.setting_explorer))
 
             SettingSwitchRow(
                 icon = Icons.Rounded.Visibility,
-                title = "إظهار الملفات المخفية",
-                subtitle = "عرض الملفات والمجلدات التي تبدأ بنقطة (.)",
+                title = stringResource(R.string.setting_hidden),
+                subtitle = stringResource(R.string.setting_hidden_description),
                 checked = settings.showHiddenFiles,
                 onCheckedChange = onToggleShowHidden,
             )
             SettingSwitchRow(
                 icon = Icons.Rounded.DeleteSweep,
-                title = "تأكيد قبل الحذف",
-                subtitle = "إظهار رسالة تأكيد قبل حذف الملفات نهائياً",
+                title = stringResource(R.string.setting_confirm_delete),
+                subtitle = stringResource(R.string.setting_confirm_delete_description),
                 checked = settings.confirmBeforeDelete,
                 onCheckedChange = onToggleConfirmDelete,
             )
             SettingSwitchRow(
                 icon = Icons.Rounded.ViewColumn,
-                title = "بدء التشغيل بوضع النافذتين (A / B)",
-                subtitle = "فتح المستكشف بنافذتين مستقلتين افتراضياً",
+                title = stringResource(R.string.setting_dual_pane),
+                subtitle = stringResource(R.string.setting_dual_pane_description),
                 checked = settings.startInDualPane,
                 onCheckedChange = onToggleStartDualPane,
             )
 
-            SectionHeader("الأذونات")
+            SectionHeader(stringResource(R.string.setting_permissions))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -291,15 +329,15 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "إذن الوصول لجميع الملفات",
+                        text = stringResource(R.string.setting_file_access),
                         fontFamily = NotoSansArabicFontFamily,
                         fontWeight = FontWeight.Medium,
                         fontSize = 15.sp,
                         color = appColors.textPrimary,
                     )
                     Text(
-                        text = if (hasAllFilesAccess) "ممنوح — يمكنك تصفح كافة ملفات الجهاز"
-                        else "غير ممنوح — اضغط لفتح إعدادات الصلاحية",
+                        text = if (hasAllFilesAccess) stringResource(R.string.setting_file_access_granted)
+                        else stringResource(R.string.setting_file_access_required),
                         fontFamily = NotoSansArabicFontFamily,
                         fontSize = 12.sp,
                         color = if (hasAllFilesAccess) SuccessGreen else appColors.textSecondary,
@@ -308,7 +346,7 @@ fun SettingsScreen(
             }
             HorizontalDivider(thickness = 0.5.dp, color = appColors.divider)
 
-            SectionHeader("حول التطبيق")
+            SectionHeader(stringResource(R.string.setting_about))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -324,14 +362,14 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.width(14.dp))
                 Column {
                     Text(
-                        text = "مدير الملفات — Smart File Master Pro",
+                        text = stringResource(R.string.setting_app_subtitle),
                         fontFamily = NotoSansArabicFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 15.sp,
                         color = appColors.textPrimary,
                     )
                     Text(
-                        text = "مدير ملفات محلي مستقل وسريع • بدون إعلانات أو خدمات سحابية",
+                        text = stringResource(R.string.setting_app_description),
                         fontFamily = NotoSansArabicFontFamily,
                         fontSize = 12.sp,
                         color = appColors.textSecondary,

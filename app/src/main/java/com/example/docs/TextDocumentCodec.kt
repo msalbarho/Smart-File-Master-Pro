@@ -1,5 +1,6 @@
 package com.example.docs
 
+import com.example.R
 import com.example.ui.viewers.TextEncodingChoice
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -83,7 +84,7 @@ object TextDocumentCodec {
                 isEditable = false,
                 looksBinary = false,
                 isTruncated = false,
-                errorMessage = "الملف غير موجود",
+                errorMessage = saver.message(R.string.engine_text_missing, "الملف غير موجود"),
             )
         }
 
@@ -101,7 +102,7 @@ object TextDocumentCodec {
                     isEditable = false,
                     looksBinary = false,
                     isTruncated = true,
-                    readOnlyReason = "حجم الملف يتجاوز حد التحرير الآمن (1 MB) — العرض للقراءة فقط",
+                    readOnlyReason = saver.message(R.string.engine_text_preview_limit, "حجم الملف يتجاوز حد التحرير الآمن (1 MB) — العرض للقراءة فقط"),
                 )
             }
 
@@ -120,6 +121,7 @@ object TextDocumentCodec {
                 baseline = baseline,
                 fileWritable = file.canWrite(),
                 fileName = file.name,
+                messages = saver,
             )
         }.getOrElse { err ->
             EditableTextPayload(
@@ -132,7 +134,7 @@ object TextDocumentCodec {
                 isEditable = false,
                 looksBinary = false,
                 isTruncated = false,
-                errorMessage = "تعذر قراءة الملف: ${err.message ?: "خطأ غير معروف"}",
+                errorMessage = saver.message(R.string.engine_text_read_failed, "تعذر قراءة الملف: ${err.message ?: "خطأ غير معروف"}"),
             )
         }
     }
@@ -143,6 +145,7 @@ object TextDocumentCodec {
         baseline: DocumentFileBaseline = DocumentFileBaseline("", false, 0L, 0L, null),
         fileWritable: Boolean = true,
         fileName: String = "document.txt",
+        messages: DocumentTransactionSaver = DocumentTransactionSaver(),
     ): EditableTextPayload {
         if (rawBytes.isEmpty()) {
             val chosen = encodingChoice.charsetName ?: "UTF-8"
@@ -156,7 +159,7 @@ object TextDocumentCodec {
                 isEditable = fileWritable && isSafeEditableTextExtension(fileName),
                 looksBinary = false,
                 isTruncated = false,
-                readOnlyReason = if (!fileWritable) "الملف للقراءة فقط" else null,
+                readOnlyReason = if (!fileWritable) messages.message(R.string.engine_text_read_only, "الملف للقراءة فقط") else null,
             )
         }
 
@@ -184,9 +187,9 @@ object TextDocumentCodec {
             .replace('\r', '\n')
 
         val readOnlyReason = when {
-            isBinary -> "هذا الملف يحتوي على بيانات ثنائية غير نصية ولا يدعم التحرير النصي"
-            !isSafeEditableTextExtension(fileName) -> "نوع الملف غير مصنف كملف نصي قابل للتحرير"
-            !fileWritable -> "الملف للقراءة فقط أو لا تتوفر صلاحية الكتابة"
+            isBinary -> messages.message(R.string.engine_text_binary, "هذا الملف يحتوي على بيانات ثنائية غير نصية ولا يدعم التحرير النصي")
+            !isSafeEditableTextExtension(fileName) -> messages.message(R.string.engine_text_type, "نوع الملف غير مصنف كملف نصي قابل للتحرير")
+            !fileWritable -> messages.message(R.string.engine_file_read_only, "الملف للقراءة فقط أو لا تتوفر صلاحية الكتابة")
             else -> null
         }
 
@@ -236,6 +239,7 @@ object TextDocumentCodec {
         charsetName: String,
         includeBom: Boolean,
         lineSeparator: LineSeparatorStyle,
+        messages: DocumentTransactionSaver = DocumentTransactionSaver(),
     ): TextEncodeResult {
         val withOriginalNewlines = if (lineSeparator == LineSeparatorStyle.LF) {
             normalizedText
@@ -255,12 +259,12 @@ object TextDocumentCodec {
         } catch (_: UnmappableCharacterException) {
             return TextEncodeResult.UnmappableCharacters(
                 charsetName = resolvedCharset.name(),
-                reason = "النص يحتوي على أحرف أو رموز لا يدعمها الترميز ${resolvedCharset.name()}",
+                reason = messages.message(R.string.engine_text_encoding_chars, "النص يحتوي على أحرف أو رموز لا يدعمها الترميز ${resolvedCharset.name()}", resolvedCharset.name()),
             )
         } catch (_: Exception) {
             return TextEncodeResult.UnmappableCharacters(
                 charsetName = resolvedCharset.name(),
-                reason = "تعذر ترميز النص باستخدام ${resolvedCharset.name()}",
+                reason = messages.message(R.string.engine_text_encoding_failed, "تعذر ترميز النص باستخدام ${resolvedCharset.name()}", resolvedCharset.name()),
             )
         }
 
