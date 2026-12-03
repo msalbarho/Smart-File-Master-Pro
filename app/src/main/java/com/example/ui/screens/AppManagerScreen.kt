@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -44,7 +45,6 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
@@ -86,6 +86,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -469,6 +470,7 @@ fun AppManagerScreen(
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp,
                             color = appColors.textPrimary,
+                            style = TextStyle(textDirection = TextDirection.Content),
                         )
                         Text(
                             text = "${app.packageName} • v${app.versionName} (${app.versionCode})",
@@ -477,6 +479,7 @@ fun AppManagerScreen(
                             color = appColors.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(textDirection = TextDirection.Ltr),
                         )
                         val splitText = if (app.isSplitApp) {
                             stringResource(R.string.ui_export_split_detail, app.apkComponentCount)
@@ -516,7 +519,7 @@ fun AppManagerScreen(
                     }
                 }
                 if (app.isLaunchable) {
-                    SheetActionRow(Icons.Rounded.OpenInNew, stringResource(R.string.app_open)) {
+                    SheetActionRow(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.app_open)) {
                         sheetApp = null
                         if (!launchInstalledApplication(context, app.packageName)) {
                             Toast.makeText(context, R.string.app_not_launchable, Toast.LENGTH_SHORT).show()
@@ -524,7 +527,7 @@ fun AppManagerScreen(
                     }
                 } else {
                     SheetActionRow(
-                        icon = Icons.Rounded.OpenInNew,
+                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
                         label = stringResource(R.string.app_not_launchable),
                         iconTint = appColors.textSecondary.copy(alpha = 0.5f),
                         labelColor = appColors.textSecondary.copy(alpha = 0.6f),
@@ -552,22 +555,23 @@ fun AppManagerScreen(
                 }
                 SheetActionRow(Icons.Rounded.Share, stringResource(R.string.app_share_details)) {
                     sheetApp = null
+                    val localized = com.example.util.AppLanguage.localizedContext(context)
                     val shareText = buildString {
                         appendLine(app.appName)
-                        appendLine("Package: ${app.packageName}")
-                        appendLine("Version: ${app.versionName} (${app.versionCode})")
-                        appendLine("Size: ${FileFormatters.formatSize(app.sizeBytes)}")
+                        appendLine(localized.getString(R.string.app_share_package, app.packageName))
+                        appendLine(localized.getString(R.string.app_share_version, app.versionName, app.versionCode))
+                        appendLine(localized.getString(R.string.app_share_size, FileFormatters.formatSize(app.sizeBytes)))
                         if (app.firstInstallTime > 0L) {
-                            appendLine("Installed: ${FileFormatters.formatDate(app.firstInstallTime)}")
+                            appendLine(localized.getString(R.string.app_share_installed, FileFormatters.formatDate(app.firstInstallTime)))
                         }
-                        append("Updated: ${FileFormatters.formatDate(app.lastUpdateTime)}")
+                        append(localized.getString(R.string.app_share_updated, FileFormatters.formatDate(app.lastUpdateTime)))
                     }
                     runCatching {
                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, shareText)
                         }
-                        context.startActivity(Intent.createChooser(sendIntent, context.getString(R.string.ui_share_app_details)).apply {
+                        context.startActivity(Intent.createChooser(sendIntent, localized.getString(R.string.ui_share_app_details)).apply {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         })
                     }
@@ -633,6 +637,7 @@ fun AppManagerScreen(
                         color = appColors.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(textDirection = TextDirection.Ltr),
                     )
                 }
             },
@@ -680,6 +685,7 @@ fun AppManagerScreen(
                         color = appColors.activeAccent,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(textDirection = TextDirection.Ltr),
                     )
                     result.exportedFiles.take(3).forEach { fileItem ->
                         Text(
@@ -689,6 +695,7 @@ fun AppManagerScreen(
                             color = appColors.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(textDirection = TextDirection.Content),
                         )
                     }
                     if (result.hasSplitArchives) {
@@ -855,6 +862,7 @@ internal fun ExportDirectoryPickerDialog(
                         color = appColors.textPrimary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(textDirection = TextDirection.Ltr),
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -887,6 +895,7 @@ internal fun ExportDirectoryPickerDialog(
                                 color = appColors.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                style = TextStyle(textDirection = TextDirection.Content),
                             )
                         }
                         HorizontalDivider(thickness = 0.5.dp, color = appColors.divider)
@@ -955,6 +964,7 @@ private fun InstalledAppRow(
                         color = appColors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(textDirection = TextDirection.Content),
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (app.isSplitApp) {
@@ -978,6 +988,7 @@ private fun InstalledAppRow(
                     color = appColors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(textDirection = TextDirection.Ltr),
                 )
                 val dateSummary = if (app.firstInstallTime > 0L) {
                     stringResource(R.string.ui_installed_date, FileFormatters.formatDate(app.firstInstallTime))
@@ -991,6 +1002,7 @@ private fun InstalledAppRow(
                     color = appColors.textSecondary.copy(alpha = 0.85f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(textDirection = TextDirection.Content),
                 )
             }
             if (!isSelectionMode) {
@@ -1042,12 +1054,14 @@ private fun SavedApkRow(
                     color = appColors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(textDirection = TextDirection.Content),
                 )
                 Text(
                     text = "${apk.versionName}  •  ${FileFormatters.formatSize(apk.fileItem.sizeBytes)}",
                     fontFamily = RobotoFontFamily,
                     fontSize = 12.sp,
                     color = appColors.textSecondary,
+                    style = TextStyle(textDirection = TextDirection.Ltr),
                 )
                 Text(
                     text = apk.fileItem.name,
@@ -1056,6 +1070,7 @@ private fun SavedApkRow(
                     color = appColors.textSecondary.copy(alpha = 0.8f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(textDirection = TextDirection.Content),
                 )
             }
             Box {

@@ -708,4 +708,44 @@
     <string name="engine_duplicate_hash">تعذر التحقق من بصمة الملف</string>
     <string name="engine_duplicate_contents">تغيّر محتوى الملف بعد الفحص</string>
     <string name="engine_duplicate_date">تغيّر تاريخ تعديل الملف بعد الفحص</string>
+
+    <!-- Final Localization Audit Additions -->
+    <string name="folder_empty_count">فارغ</string>
+    <plurals name="folder_item_count">
+        <item quantity="one">عنصر واحد</item>
+        <item quantity="two">عنصران</item>
+        <item quantity="few">%1$d عناصر</item>
+        <item quantity="many">%1$d عنصراً</item>
+        <item quantity="other">%1$d عنصر</item>
+    </plurals>
+    <string name="device_app_multi_count">تحديد متعدد (%1$d)</string>
+    <string name="large_files_min_size_chip">≥ %1$d MB</string>
+    <string name="pdf_page_cd">الصفحة %1$d</string>
+    <string name="app_share_package">الحزمة: %1$s</string>
+    <string name="app_share_version">الإصدار: %1$s (%2$d)</string>
+    <string name="app_share_size">الحجم: %1$s</string>
+    <string name="app_share_installed">تاريخ التثبيت: %1$s</string>
+    <string name="app_share_updated">آخر تحديث: %1$s</string>
+    <string name="file_repo_folder_missing">المجلد غير موجود</string>
+    <string name="file_repo_folder_unreadable">تعذرت قراءة محتويات المجلد — تحقق من صلاحيات التخزين</string>
+    <string name="file_repo_file_missing">الملف غير موجود</string>
+    <string name="ooxml_err_dtd_forbidden">كيانات XML الخارجية وتعريفات DTD غير مسموح بها</string>
+    <string name="ooxml_err_empty_xml">محتوى XML فارغ</string>
+    <string name="ooxml_err_xml_memory">يتجاوز عنصر XML حد الذاكرة الآمن (%1$d بايت)</string>
+    <string name="ooxml_err_xml_depth">يتجاوز تداخل عناصر XML الحد الآمن</string>
+    <string name="ooxml_err_unsafe_entry">مسار عنصر غير آمن داخل الحزمة: %1$s</string>
+    <string name="ooxml_err_entry_size">يتجاوز العنصر «%1$s» الحد الأقصى للحجم</string>
+    <string name="ooxml_err_entry_decoded">تجاوز العنصر «%1$s» الحد الأقصى للحجم المفكوك</string>
+    <string name="ooxml_err_entry_ratio">تجاوز العنصر «%1$s» حد نسبة الضغط الآمنة</string>
+    <string name="ooxml_err_zip_integrity">سلامة عنصر ZIP غير صالحة</string>
+    <string name="archive_engine_folder_read_failed">تعذر قراءة المجلد %1$s</string>
+    <string name="archive_engine_unsupported_source">ملف مصدر غير مدعوم: %1$s</string>
+    <string name="archive_engine_invalid_entry_name">اسم عنصر أرشيف غير صالح</string>
+    <string name="archive_engine_absolute_path">المسارات المطلقة غير مسموح بها في الأرشيف</string>
+    <string name="archive_engine_unsafe_entry_path">مسار عنصر أرشيف غير آمن</string>
+    <string name="archive_engine_expanded_limit_exceeded">تجاوز الحجم المفكوك للأرشيف الحد الآمن</string>
+    <string name="archive_engine_source_missing">الملف المصدر غير موجود: %1$s</string>
+    <string name="archive_engine_preview_unsupported">لا يمكن معاينة العنصر المحدد</string>
+    <string name="journal_err_dir_unreadable">تعذر قراءة مجلد سجلات المعاملات</string>
+    <string name="journal_err_corrupt_record">سجل معاملة غير مكتمل أو تالف</string>
 </resources>

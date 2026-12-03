@@ -28,15 +28,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.Backspace
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.SaveAs
 import androidx.compose.material.icons.rounded.Share
@@ -293,6 +293,7 @@ fun XlsxEditorScreen(
                                     fontSize = 15.5.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    style = TextStyle(textDirection = TextDirection.Content),
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
                                 if (isDirty) UnsavedChangesBadge()
@@ -334,7 +335,7 @@ fun XlsxEditorScreen(
                                 )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.action_open_with), fontFamily = NotoSansArabicFontFamily) },
-                                    leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
                                     onClick = {
                                         showMoreMenu = false
                                         if (!FileFormatters.openFileExternally(context, file)) {
@@ -413,7 +414,7 @@ fun XlsxEditorScreen(
                                 Icon(Icons.Rounded.ContentPaste, stringResource(R.string.doc_action_paste))
                             }
                             IconButton(onClick = { applyCellEdit(selectedCoord, "") }) {
-                                Icon(Icons.Rounded.Backspace, stringResource(R.string.ui_clear_cell))
+                                Icon(Icons.AutoMirrored.Rounded.Backspace, stringResource(R.string.ui_clear_cell))
                             }
                             TextButton(
                                 onClick = { requestLeave(XlsxLeaveAction.EXIT_EDIT) },

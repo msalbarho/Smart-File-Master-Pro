@@ -25,13 +25,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -54,6 +54,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,11 +68,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -173,7 +178,7 @@ fun AudioPlayerScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.action_open_with), fontFamily = NotoSansArabicFontFamily) },
-                                leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
                                 onClick = {
                                     showMenu = false
                                     if (!FileFormatters.openFileExternally(context, trackFile)) {
@@ -329,116 +334,118 @@ fun AudioPlayerScreen(
                     }
                 }
 
-                // Progress & Timestamps
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Slider(
-                        value = displayPos.toFloat().coerceIn(0f, maxDur.toFloat()),
-                        onValueChange = {
-                            isSeeking = true
-                            seekSliderValue = it
-                        },
-                        onValueChangeFinished = {
-                            isSeeking = false
-                            onSeekTo(seekSliderValue.toLong())
-                        },
-                        valueRange = 0f..maxDur.toFloat(),
-                        enabled = state.isPrepared,
-                        colors = SliderDefaults.colors(
-                            thumbColor = appColors.activeAccent,
-                            activeTrackColor = appColors.activeAccent,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                // Progress, Timestamps & Transport Controls always run left-to-right (media convention)
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Slider(
+                            value = displayPos.toFloat().coerceIn(0f, maxDur.toFloat()),
+                            onValueChange = {
+                                isSeeking = true
+                                seekSliderValue = it
+                            },
+                            onValueChangeFinished = {
+                                isSeeking = false
+                                onSeekTo(seekSliderValue.toLong())
+                            },
+                            valueRange = 0f..maxDur.toFloat(),
+                            enabled = state.isPrepared,
+                            colors = SliderDefaults.colors(
+                                thumbColor = appColors.activeAccent,
+                                activeTrackColor = appColors.activeAccent,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = FileFormatters.formatDuration(displayPos),
+                                fontFamily = RobotoFontFamily,
+                                fontSize = 12.sp,
+                                color = appColors.textSecondary,
+                            )
+                            Text(
+                                text = FileFormatters.formatDuration(state.durationMs),
+                                fontFamily = RobotoFontFamily,
+                                fontSize = 12.sp,
+                                color = appColors.textSecondary,
+                            )
+                        }
+                    }
+
+                    // Transport Controls
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = FileFormatters.formatDuration(displayPos),
-                            fontFamily = RobotoFontFamily,
-                            fontSize = 12.sp,
-                            color = appColors.textSecondary,
-                        )
-                        Text(
-                            text = FileFormatters.formatDuration(state.durationMs),
-                            fontFamily = RobotoFontFamily,
-                            fontSize = 12.sp,
-                            color = appColors.textSecondary,
-                        )
-                    }
-                }
-
-                // Transport Controls
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(
-                        onClick = onToggleShuffle,
-                        modifier = Modifier.testTag("audio_shuffle_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Shuffle,
-                            contentDescription = stringResource(R.string.cd_shuffle),
-                            tint = if (state.isShuffleEnabled) appColors.activeAccent else appColors.textSecondary,
-                        )
-                    }
-                    IconButton(
-                        onClick = onPrevious,
-                        enabled = state.playlist.isNotEmpty(),
-                        modifier = Modifier.testTag("audio_prev_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SkipPrevious,
-                            contentDescription = stringResource(R.string.cd_previous_track),
-                            tint = appColors.textPrimary,
-                            modifier = Modifier.size(34.dp),
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(CircleShape)
-                            .background(appColors.activeAccent)
-                            .clickable(onClick = onTogglePlayPause)
-                            .testTag("audio_play_pause_button"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = stringResource(R.string.cd_play_pause),
-                            tint = Color.White,
-                            modifier = Modifier.size(36.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = onNext,
-                        enabled = state.playlist.isNotEmpty(),
-                        modifier = Modifier.testTag("audio_next_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SkipNext,
-                            contentDescription = stringResource(R.string.cd_next_track),
-                            tint = appColors.textPrimary,
-                            modifier = Modifier.size(34.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = onCycleRepeat,
-                        modifier = Modifier.testTag("audio_repeat_button"),
-                    ) {
-                        val icon = if (state.repeatMode == AudioRepeatMode.ONE) {
-                            Icons.Rounded.RepeatOne
-                        } else {
-                            Icons.Rounded.Repeat
+                        IconButton(
+                            onClick = onToggleShuffle,
+                            modifier = Modifier.testTag("audio_shuffle_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shuffle,
+                                contentDescription = stringResource(R.string.cd_shuffle),
+                                tint = if (state.isShuffleEnabled) appColors.activeAccent else appColors.textSecondary,
+                            )
                         }
-                        val tint = if (state.repeatMode != AudioRepeatMode.OFF) {
-                            appColors.activeAccent
-                        } else {
-                            appColors.textSecondary
+                        IconButton(
+                            onClick = onPrevious,
+                            enabled = state.playlist.isNotEmpty(),
+                            modifier = Modifier.testTag("audio_prev_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SkipPrevious,
+                                contentDescription = stringResource(R.string.cd_previous_track),
+                                tint = appColors.textPrimary,
+                                modifier = Modifier.size(34.dp),
+                            )
                         }
-                        Icon(icon, contentDescription = stringResource(R.string.cd_repeat), tint = tint)
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(CircleShape)
+                                .background(appColors.activeAccent)
+                                .clickable(onClick = onTogglePlayPause)
+                                .testTag("audio_play_pause_button"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = stringResource(R.string.cd_play_pause),
+                                tint = Color.White,
+                                modifier = Modifier.size(36.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = onNext,
+                            enabled = state.playlist.isNotEmpty(),
+                            modifier = Modifier.testTag("audio_next_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SkipNext,
+                                contentDescription = stringResource(R.string.cd_next_track),
+                                tint = appColors.textPrimary,
+                                modifier = Modifier.size(34.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = onCycleRepeat,
+                            modifier = Modifier.testTag("audio_repeat_button"),
+                        ) {
+                            val icon = if (state.repeatMode == AudioRepeatMode.ONE) {
+                                Icons.Rounded.RepeatOne
+                            } else {
+                                Icons.Rounded.Repeat
+                            }
+                            val tint = if (state.repeatMode != AudioRepeatMode.OFF) {
+                                appColors.activeAccent
+                            } else {
+                                appColors.textSecondary
+                            }
+                            Icon(icon, contentDescription = stringResource(R.string.cd_repeat), tint = tint)
+                        }
                     }
                 }
 
@@ -483,18 +490,20 @@ fun MiniAudioPlayerBar(
             } else {
                 0f
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.5.dp)
-                    .background(Color.White.copy(alpha = 0.2f)),
-            ) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(progress)
+                        .fillMaxWidth()
                         .height(2.5.dp)
-                        .background(appColors.folderGold),
-                )
+                        .background(Color.White.copy(alpha = 0.2f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress)
+                            .height(2.5.dp)
+                            .background(appColors.folderGold),
+                    )
+                }
             }
             Row(
                 modifier = Modifier
@@ -531,24 +540,30 @@ fun MiniAudioPlayerBar(
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(textDirection = TextDirection.Content),
                     )
                     Text(
                         text = "${FileFormatters.formatDuration(state.positionMs)} / ${FileFormatters.formatDuration(state.durationMs)}",
                         fontFamily = RobotoFontFamily,
                         fontSize = 11.sp,
                         color = Color.White.copy(alpha = 0.72f),
+                        style = TextStyle(textDirection = TextDirection.Ltr),
                     )
                 }
-                IconButton(onClick = onTogglePlayPause, modifier = Modifier.testTag("mini_audio_play_pause")) {
-                    Icon(
-                        imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = stringResource(R.string.cd_play_pause),
-                        tint = Color.White,
-                    )
-                }
-                if (state.playlist.size > 1) {
-                    IconButton(onClick = onNext, modifier = Modifier.testTag("mini_audio_next")) {
-                        Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.cd_next_track), tint = Color.White)
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onTogglePlayPause, modifier = Modifier.testTag("mini_audio_play_pause")) {
+                            Icon(
+                                imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = stringResource(R.string.cd_play_pause),
+                                tint = Color.White,
+                            )
+                        }
+                        if (state.playlist.size > 1) {
+                            IconButton(onClick = onNext, modifier = Modifier.testTag("mini_audio_next")) {
+                                Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.cd_next_track), tint = Color.White)
+                            }
+                        }
                     }
                 }
                 IconButton(onClick = onStop, modifier = Modifier.testTag("mini_audio_stop")) {

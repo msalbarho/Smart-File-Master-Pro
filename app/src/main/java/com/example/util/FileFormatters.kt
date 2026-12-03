@@ -245,7 +245,8 @@ object FileFormatters {
                 setDataAndType(uri, getMimeType(file))
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(Intent.createChooser(intent, "فتح بواسطة").apply {
+            val chooserTitle = AppLanguage.localizedContext(context).getString(com.example.R.string.action_open_with)
+            context.startActivity(Intent.createChooser(intent, chooserTitle).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             })
             true

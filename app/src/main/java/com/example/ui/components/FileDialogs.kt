@@ -1,14 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.ui.res.pluralStringResource
-
-import androidx.compose.ui.unit.LayoutDirection
-
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalContext
-
-import androidx.core.text.BidiFormatter
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +36,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -53,9 +47,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.text.BidiFormatter
 import com.example.R
 import com.example.model.BatchOperationResult
 import com.example.model.ConflictDecision
@@ -196,6 +192,7 @@ fun RenameItemDialog(
                     label = { Text(stringResource(R.string.ui_new_name), fontFamily = NotoSansArabicFontFamily) },
                     isError = validation is RenameValidationResult.Invalid,
                     singleLine = true,
+                    textStyle = TextStyle(textDirection = TextDirection.Content),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("rename_input_field"),
@@ -353,6 +350,7 @@ fun OperationProgressDialog(
                         color = appColors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(textDirection = TextDirection.Content),
                     )
                 }
                 if (progress.isIndeterminate) {
@@ -405,6 +403,7 @@ fun OperationProgressDialog(
                             fontFamily = RobotoFontFamily,
                             fontSize = 11.5.sp,
                             color = appColors.textSecondary,
+                            style = TextStyle(textDirection = TextDirection.Ltr),
                         )
                         val speedStr = if (progress.speedBytesPerSec > 0L) {
                             "${FileFormatters.formatSize(progress.speedBytesPerSec)}/s"
@@ -418,6 +417,7 @@ fun OperationProgressDialog(
                                 fontFamily = RobotoFontFamily,
                                 fontSize = 11.5.sp,
                                 color = appColors.textSecondary,
+                                style = TextStyle(textDirection = TextDirection.Ltr),
                             )
                         }
                     }
@@ -479,6 +479,7 @@ fun ConflictResolutionDialog(
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,
                     color = appColors.activeAccent,
+                    style = TextStyle(textDirection = TextDirection.Content),
                 )
                 ConflictInfoBox(
                     heading = stringResource(R.string.ui_source),
@@ -755,6 +756,7 @@ fun RecoveryReportDialog(
                             fontFamily = RobotoFontFamily,
                             fontSize = 12.sp,
                             color = appColors.textSecondary,
+                            style = TextStyle(textDirection = TextDirection.Ltr),
                         )
                     }
                 }
@@ -772,6 +774,7 @@ fun RecoveryReportDialog(
                             fontFamily = RobotoFontFamily,
                             fontSize = 12.sp,
                             color = appColors.textSecondary,
+                            style = TextStyle(textDirection = TextDirection.Ltr),
                         )
                     }
                 }
@@ -858,6 +861,7 @@ private fun DetailRow(label: String, value: String, isLtr: Boolean = false) {
             fontWeight = FontWeight.Medium,
             fontSize = 13.5.sp,
             color = appColors.textPrimary,
+            style = TextStyle(textDirection = if (isLtr) TextDirection.Ltr else TextDirection.Content),
         )
     }
 }
@@ -1185,6 +1189,7 @@ internal fun NewDocumentDialogContent(
             label = { Text(stringResource(R.string.doc_save_as_filename), fontFamily = NotoSansArabicFontFamily) },
             isError = errorText != null,
             singleLine = true,
+            textStyle = TextStyle(textDirection = TextDirection.Content),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("new_document_name_field"),

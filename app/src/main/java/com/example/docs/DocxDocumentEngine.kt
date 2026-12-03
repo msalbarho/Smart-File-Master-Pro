@@ -238,7 +238,7 @@ object DocxDocumentEngine {
             allowExternalConflictOverride = allowExternalConflictOverride,
             estimatedPayloadBytes = maxOf(8192L, file.length()),
             writePayload = { out ->
-                val bytes = buildUpdatedDocxBytes(originalFile = file, blocks = blocks)
+                val bytes = buildUpdatedDocxBytes(originalFile = file, blocks = blocks, saver = saver)
                 out.write(bytes)
             },
             validator = { temp ->
@@ -264,7 +264,7 @@ object DocxDocumentEngine {
             estimatedPayloadBytes = maxOf(8192L, originalFile?.length() ?: 8192L),
             writePayload = { out ->
                 val bytes = if (!compatibleCleanCopy && originalFile != null && originalFile.exists()) {
-                    buildUpdatedDocxBytes(originalFile = originalFile, blocks = blocks)
+                    buildUpdatedDocxBytes(originalFile = originalFile, blocks = blocks, saver = saver)
                 } else {
                     buildFreshDocxBytes(blocks = blocks)
                 }
@@ -338,14 +338,18 @@ object DocxDocumentEngine {
         return baos.toByteArray()
     }
 
-    private fun buildUpdatedDocxBytes(originalFile: File, blocks: List<DocxBlock>): ByteArray {
+    private fun buildUpdatedDocxBytes(
+        originalFile: File,
+        blocks: List<DocxBlock>,
+        saver: DocumentTransactionSaver = DocumentTransactionSaver(),
+    ): ByteArray {
         val baos = ByteArrayOutputStream()
         ZipFile(originalFile).use { zip ->
             val docEntry = zip.getEntry("word/document.xml")
-                ?: throw IOException("word/document.xml مفقود")
-            val docXml = OoxmlSecurity.parseXmlStrict(OoxmlSecurity.readEntryBytesBounded(zip, docEntry))
+                ?: throw IOException(saver.message(R.string.engine_docx_xml, "word/document.xml مفقود"))
+            val docXml = OoxmlSecurity.parseXmlStrict(OoxmlSecurity.readEntryBytesBounded(zip, docEntry, messages = saver), messages = saver)
             val body = findFirstElement(docXml.documentElement, W_NS, "body")
-                ?: throw IOException("w:body مفقود")
+                ?: throw IOException(saver.message(R.string.engine_docx_body, "w:body مفقود"))
 
             val needsLists = blocks.any {
                 it is DocxBlock.Paragraph &&

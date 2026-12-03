@@ -20,6 +20,7 @@ class MainActivity : ComponentActivity() {
             FileManagerApp(onLanguageChange = { language ->
                 if (language != AppLanguage.current(this)) {
                     AppLanguage.select(this, language)
+                    com.example.media.AudioPlaybackController.getInstance(this).refreshLocalization()
                     recreate()
                 }
             })

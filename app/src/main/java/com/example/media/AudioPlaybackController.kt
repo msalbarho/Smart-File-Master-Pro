@@ -363,6 +363,12 @@ class AudioPlaybackController private constructor(
 
     fun getMediaSessionToken(): MediaSession.Token? = mediaSession?.sessionToken
 
+    fun refreshLocalization() {
+        val trackPath = _state.value.currentTrackPath ?: return
+        updateMediaSessionMetadata()
+        syncServiceNotification(trackPath)
+    }
+
     @VisibleForTesting
     internal fun handleAudioFocusChange(focusChange: Int) {
         when (focusChange) {

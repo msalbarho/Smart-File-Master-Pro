@@ -47,7 +47,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -328,6 +330,7 @@ fun DuplicateFinderScreen(
                                                 fontSize = 13.sp,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
+                                                style = TextStyle(textDirection = TextDirection.Content),
                                             )
                                             Text(
                                                 text = entry.parentPath,
@@ -335,6 +338,7 @@ fun DuplicateFinderScreen(
                                                 fontSize = 11.sp,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
+                                                style = TextStyle(textDirection = TextDirection.Ltr),
                                             )
                                             Text(
                                                 text = FileFormatters.formatDate(entry.lastModifiedMillis),

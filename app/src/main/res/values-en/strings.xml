@@ -6,6 +6,7 @@
     <string name="nav_favorites">Favorites</string>
     <string name="nav_settings">Settings</string>
 
+    <string name="internal_storage">Internal Storage</string>
     <string name="sd_card">SD Card</string>
     <string name="app_storage">App Workspace</string>
 
@@ -164,6 +165,30 @@
     <string name="text_line_numbers">Line numbers</string>
     <string name="text_word_wrap">Word wrap</string>
     <string name="text_encoding_label">Encoding</string>
+    <string name="device_this_phone">This Phone</string>
+    <string name="device_installed_apps">Installed Apps</string>
+    <string name="device_search_apps">Search by name or package</string>
+    <string name="device_no_apps">No matching apps</string>
+    <string name="device_app_no_launch">This app cannot be launched directly</string>
+    <string name="device_app_copy">Copy as APK</string>
+    <string name="device_app_opposite">Copy APK to opposite pane</string>
+    <string name="device_app_extract">Extract APK to a folder</string>
+    <string name="device_app_multi">Multi-select</string>
+    <string name="device_destination_unavailable">Destination folder is not writable</string>
+    <string name="device_storage_read_only">Read-only</string>
+    <string name="device_storage_unavailable">Storage unavailable</string>
+    <string name="device_storage_capacity">%1$s used of %2$s · %3$s free</string>
+    <string name="device_storage_removable">Removable storage</string>
+    <string name="device_app_export_done">Extracted %1$d package(s)</string>
+    <string name="device_app_exporting">Extracting %1$s (%2$d/%3$d)</string>
+    <string name="device_open_application">Open app</string>
+    <string name="device_application_info">App info</string>
+    <string name="device_app_clear_selection">Clear selection (%1$d)</string>
+    <string name="device_sort_apps">Sort apps</string>
+    <string name="device_sort_name">Name</string>
+    <string name="device_sort_size">Size</string>
+    <string name="device_sort_installed">Install date</string>
+    <string name="device_sort_updated">Last updated</string>
 
     <string name="storage_analyzer_title">Storage Analyzer</string>
     <string name="storage_scanning_title">Analyzing storage...</string>
@@ -670,4 +695,41 @@
     <string name="engine_duplicate_hash">Could not verify the file checksum</string>
     <string name="engine_duplicate_contents">The file contents changed after the scan</string>
     <string name="engine_duplicate_date">The file modification time changed after the scan</string>
+
+    <!-- Final Localization Audit Additions -->
+    <string name="folder_empty_count">Empty</string>
+    <plurals name="folder_item_count">
+        <item quantity="one">1 item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="device_app_multi_count">Multi-select (%1$d)</string>
+    <string name="large_files_min_size_chip">&gt;= %1$d MB</string>
+    <string name="pdf_page_cd">Page %1$d</string>
+    <string name="app_share_package">Package: %1$s</string>
+    <string name="app_share_version">Version: %1$s (%2$d)</string>
+    <string name="app_share_size">Size: %1$s</string>
+    <string name="app_share_installed">Installed: %1$s</string>
+    <string name="app_share_updated">Updated: %1$s</string>
+    <string name="file_repo_folder_missing">Folder does not exist</string>
+    <string name="file_repo_folder_unreadable">Could not read folder contents — check storage permissions</string>
+    <string name="file_repo_file_missing">File does not exist</string>
+    <string name="ooxml_err_dtd_forbidden">External XML entities and DTDs are forbidden</string>
+    <string name="ooxml_err_empty_xml">Empty XML content</string>
+    <string name="ooxml_err_xml_memory">XML entry exceeds safe memory limit (%1$d bytes)</string>
+    <string name="ooxml_err_xml_depth">XML nesting exceeds safe limit</string>
+    <string name="ooxml_err_unsafe_entry">Unsafe archive entry path: %1$s</string>
+    <string name="ooxml_err_entry_size">Archive entry “%1$s” exceeds size ceiling</string>
+    <string name="ooxml_err_entry_decoded">Archive entry “%1$s” exceeded maximum decoded size</string>
+    <string name="ooxml_err_entry_ratio">Archive entry “%1$s” triggered compression ratio limit</string>
+    <string name="ooxml_err_zip_integrity">Invalid ZIP entry integrity</string>
+    <string name="archive_engine_folder_read_failed">Could not read folder %1$s</string>
+    <string name="archive_engine_unsupported_source">Unsupported source file: %1$s</string>
+    <string name="archive_engine_invalid_entry_name">Invalid archive entry name</string>
+    <string name="archive_engine_absolute_path">Absolute archive paths are not allowed</string>
+    <string name="archive_engine_unsafe_entry_path">Unsafe archive entry path</string>
+    <string name="archive_engine_expanded_limit_exceeded">Archive expanded-size limit exceeded</string>
+    <string name="archive_engine_source_missing">Source file no longer exists: %1$s</string>
+    <string name="archive_engine_preview_unsupported">The selected entry cannot be previewed</string>
+    <string name="journal_err_dir_unreadable">Could not read transaction journal folder</string>
+    <string name="journal_err_corrupt_record">Incomplete or corrupted transaction journal record</string>
 </resources>

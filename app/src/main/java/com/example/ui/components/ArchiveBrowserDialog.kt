@@ -32,9 +32,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -129,10 +131,22 @@ fun ArchiveBrowserDialog(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.cd_back))
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(archiveName, fontFamily = RobotoFontFamily, fontWeight = FontWeight.SemiBold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = archiveName,
+                            fontFamily = RobotoFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(textDirection = TextDirection.Content),
+                        )
                         if (directory.isNotEmpty()) {
-                            Text(directory, fontFamily = RobotoFontFamily, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = directory,
+                                fontFamily = RobotoFontFamily,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = TextStyle(textDirection = TextDirection.Ltr),
+                            )
                         }
                     }
                     TextButton(
@@ -190,9 +204,20 @@ fun ArchiveBrowserDialog(
                             )
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                                Text(row.name, fontFamily = RobotoFontFamily, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    text = row.name,
+                                    fontFamily = RobotoFontFamily,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = TextStyle(textDirection = TextDirection.Content),
+                                )
                                 if (!row.entry.isDirectory) {
-                                    Text("${row.entry.sizeBytes} B", color = colors.textSecondary, fontFamily = RobotoFontFamily)
+                                    Text(
+                                        text = "${row.entry.sizeBytes} B",
+                                        color = colors.textSecondary,
+                                        fontFamily = RobotoFontFamily,
+                                        style = TextStyle(textDirection = TextDirection.Ltr),
+                                    )
                                 }
                             }
                         }
@@ -209,7 +234,7 @@ fun ArchiveBrowserDialog(
             title = { Text(stringResource(R.string.archive_extract)) },
             text = {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(destinations, key = { it.label }) { destination ->
+                    items(destinations, key = { "${it.label}|${it.path}" }) { destination ->
                         if (selectedEntries.isNotEmpty()) {
                             Button(onClick = { onExtract(selectedEntries, destination.path, password.takeIf(String::isNotEmpty)) }) {
                                 Text(stringResource(R.string.archive_extract_selected_to, destination.label))
@@ -229,6 +254,7 @@ fun ArchiveBrowserDialog(
                                 onValueChange = { customPath = it },
                                 label = { Text(stringResource(R.string.archive_folder_path)) },
                                 singleLine = true,
+                                textStyle = TextStyle(textDirection = TextDirection.Ltr),
                             )
                             if (selectedEntries.isNotEmpty()) {
                                 TextButton(enabled = File(customPath.trim()).isAbsolute,

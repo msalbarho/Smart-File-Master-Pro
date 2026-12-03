@@ -4,8 +4,17 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Protruding files + main folder with 2x2 grid cutouts + checkmark badge -->
     <path
         android:fillColor="#FFFFFFFF"
         android:fillType="evenOdd"
-        android:pathData="M29,40 Q29,35 34,35 L46,35 L52,41 L75,41 Q79,41 79,46 L77,67 Q77,73 71,73 L35,73 Q29,73 29,67 Z M64,47 L45,57 L55,58 L43,68 L66,56 L55,54 Z" />
+        android:pathData="M44,27 L62,27 L64,34 L44,34 Z M31,34 L44,30 L47,42 L34,46 Z M64,31 L77,35 L74,47 L61,43 Z M44,36 L63,36 L63,50 L44,50 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M27,49 Q27,45 31,45 L43,45 L48,50 L76,50 Q81,50 81,55 L81,64 A12,12 0 0,0 63,78 L33,78 Q27,78 27,72 Z M47,56 L53,56 L53,62 L47,62 Z M55,56 L61,56 L61,62 L55,62 Z M47,64 L53,64 L53,70 L47,70 Z M55,64 L61,64 L61,70 L55,70 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M73,63 A9.5,9.5 0 1,0 73,82 A9.5,9.5 0 1,0 73,63 Z M68.5,72.5 L71.5,75.5 L77.5,69.5 L79.3,71.3 L71.5,79.1 L66.7,74.3 Z" />
 </vector>

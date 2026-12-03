@@ -216,7 +216,7 @@ object XlsxDocumentEngine {
             allowExternalConflictOverride = allowExternalConflictOverride,
             estimatedPayloadBytes = maxOf(8192L, file.length()),
             writePayload = { out ->
-                val bytes = buildUpdatedXlsxBytes(file, editedCellsBySheetPath)
+                val bytes = buildUpdatedXlsxBytes(file, editedCellsBySheetPath, saver)
                 out.write(bytes)
             },
             validator = { temp ->
@@ -240,7 +240,7 @@ object XlsxDocumentEngine {
             overwrite = overwrite,
             estimatedPayloadBytes = maxOf(8192L, originalFile.length()),
             writePayload = { out ->
-                val bytes = buildUpdatedXlsxBytes(originalFile, editedCellsBySheetPath)
+                val bytes = buildUpdatedXlsxBytes(originalFile, editedCellsBySheetPath, saver)
                 out.write(bytes)
             },
             validator = { temp ->
@@ -288,6 +288,7 @@ object XlsxDocumentEngine {
     private fun buildUpdatedXlsxBytes(
         originalFile: File,
         editedCellsBySheetPath: Map<String, Map<Pair<Int, Int>, XlsxCell>>,
+        saver: DocumentTransactionSaver = DocumentTransactionSaver(),
     ): ByteArray {
         val hasFormulaChanges = editedCellsBySheetPath.values.any { map ->
             map.values.any { !it.formula.isNullOrBlank() }
@@ -298,16 +299,21 @@ object XlsxDocumentEngine {
             for ((sheetPath, edits) in editedCellsBySheetPath) {
                 if (edits.isEmpty()) continue
                 val entry = zip.getEntry(sheetPath) ?: continue
-                val doc = OoxmlSecurity.parseXmlStrict(OoxmlSecurity.readEntryBytesBounded(zip, entry))
+                val doc = OoxmlSecurity.parseXmlStrict(OoxmlSecurity.readEntryBytesBounded(zip, entry, messages = saver), messages = saver)
                 if (containsUnsupportedFormulas(doc)) {
-                    throw IOException("Cannot edit a worksheet containing grouped formulas")
+                    throw IOException(
+                        saver.message(
+                            R.string.ui_xlsx_grouped_formulas_read_only,
+                            "يحتوي المصنف على صيغ مرتبطة. التحرير معطّل لحماية الصيغ ونتائجها.",
+                        ),
+                    )
                 }
                 applyCellEditsToSheetXml(doc, edits)
                 updatedEntries[sheetPath] = OoxmlSecurity.serializeXml(doc)
             }
             if (hasFormulaChanges) {
                 zip.getEntry("xl/workbook.xml")?.let { wbEntry ->
-                    val wbDoc = OoxmlSecurity.parseXmlStrict(OoxmlSecurity.readEntryBytesBounded(zip, wbEntry))
+                    val wbDoc = OoxmlSecurity.parseXmlStrict(OoxmlSecurity.readEntryBytesBounded(zip, wbEntry, messages = saver), messages = saver)
                     ensureFullCalcOnLoad(wbDoc)
                     updatedEntries["xl/workbook.xml"] = OoxmlSecurity.serializeXml(wbDoc)
                 }
@@ -319,7 +325,7 @@ object XlsxDocumentEngine {
                     val entry = entries.nextElement()
                     if (!OoxmlSecurity.isSafeArchiveEntryName(entry.name)) continue
                     val data = updatedEntries[entry.name] ?: OoxmlSecurity.readEntryBytesBounded(
-                        zip, entry, OoxmlSecurity.MAX_TOTAL_UNCOMPRESSED_BYTES,
+                        zip, entry, OoxmlSecurity.MAX_TOTAL_UNCOMPRESSED_BYTES, saver,
                     )
                     writeZipEntry(zos, entry.name, data)
                 }

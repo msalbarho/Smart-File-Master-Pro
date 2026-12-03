@@ -31,7 +31,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -198,6 +200,7 @@ fun FavoritesScreen(
                                 color = appColors.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                style = TextStyle(textDirection = TextDirection.Content),
                             )
                             Text(
                                 text = item.path,
@@ -206,6 +209,7 @@ fun FavoritesScreen(
                                 color = appColors.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                style = TextStyle(textDirection = TextDirection.Ltr),
                             )
                         }
                         IconButton(onClick = { onRemoveFavorite(item.path) }) {

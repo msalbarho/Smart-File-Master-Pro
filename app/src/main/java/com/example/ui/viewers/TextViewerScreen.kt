@@ -29,13 +29,13 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TableChart
@@ -375,6 +375,7 @@ fun TextViewerScreen(
                                     fontSize = 15.5.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    style = TextStyle(textDirection = TextDirection.Content),
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
                                 if (isDirty) UnsavedChangesBadge()
@@ -493,7 +494,7 @@ fun TextViewerScreen(
                                 )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.action_open_with), fontFamily = NotoSansArabicFontFamily) },
-                                    leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
                                     onClick = {
                                         showMoreMenu = false
                                         if (!FileFormatters.openFileExternally(context, file)) {

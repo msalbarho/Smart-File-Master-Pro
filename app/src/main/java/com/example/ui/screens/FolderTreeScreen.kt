@@ -18,10 +18,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.Smartphone
@@ -40,7 +40,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -112,6 +114,7 @@ fun FolderTreeScreen(
                     color = appColors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(textDirection = TextDirection.Ltr),
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -120,7 +123,7 @@ fun FolderTreeScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = appColors.activeAccent),
                     modifier = Modifier.height(34.dp).testTag("tree_open_in_explorer"),
                 ) {
-                    Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(stringResource(R.string.action_open), fontFamily = NotoSansArabicFontFamily, fontSize = 12.sp)
                 }
@@ -234,7 +237,7 @@ private fun StorageRootHeaderRow(
                 modifier = Modifier.size(34.dp),
             ) {
                 Icon(
-                    imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                    imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                     contentDescription = stringResource(if (isExpanded) R.string.cd_collapse_folder else R.string.cd_expand_folder),
                     tint = appColors.textSecondary,
                 )
@@ -295,7 +298,7 @@ private fun TreeFolderRow(
             ) {
                 if (node.hasChildren) {
                     Icon(
-                        imageVector = if (node.isExpanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        imageVector = if (node.isExpanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = stringResource(if (node.isExpanded) R.string.cd_collapse_folder else R.string.cd_expand_folder),
                         tint = appColors.textSecondary,
                         modifier = Modifier.size(18.dp),
@@ -322,6 +325,7 @@ private fun TreeFolderRow(
                 color = if (isSelected) appColors.activeAccent else appColors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                style = TextStyle(textDirection = TextDirection.Content),
                 modifier = Modifier.weight(1f),
             )
         }

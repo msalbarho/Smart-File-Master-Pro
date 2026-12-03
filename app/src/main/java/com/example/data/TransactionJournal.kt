@@ -1,11 +1,15 @@
 package com.example.data
 
+import android.content.Context
 import android.os.Build
+import androidx.annotation.StringRes
+import com.example.R
 import com.example.model.CorruptedJournalRecord
 import com.example.model.JournalLoadResult
 import com.example.model.JournalStage
 import com.example.model.ReplacementTransaction
 import com.example.model.TransactionKind
+import com.example.util.AppLanguage
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -33,7 +37,10 @@ class FileTransactionJournalStore(
     private val journalDir: File,
     private val syncJournalWrites: Boolean = true,
     private val onBeforeCommitReplace: ((primaryFile: File, newFile: File) -> Unit)? = null,
+    private val messageContext: Context? = null,
 ) : TransactionJournalStore {
+    private fun message(@StringRes id: Int, fallback: String): String =
+        messageContext?.let { AppLanguage.localizedContext(it).getString(id) } ?: fallback
 
     override fun writeOrUpdate(tx: ReplacementTransaction) {
         if (!journalDir.exists() && !journalDir.mkdirs()) {
@@ -164,7 +171,7 @@ class FileTransactionJournalStore(
             corruptedRecords = listOf(
                 CorruptedJournalRecord(
                     filePath = journalDir.absolutePath,
-                    reason = "تعذر قراءة مجلد سجلات المعاملات",
+                    reason = message(R.string.journal_err_dir_unreadable, "تعذر قراءة مجلد سجلات المعاملات"),
                 )
             )
         )
@@ -222,7 +229,7 @@ class FileTransactionJournalStore(
             }
             val errMsg = primaryResult?.exceptionOrNull()?.message
                 ?: backupResult?.exceptionOrNull()?.message
-                ?: "سجل معاملة غير مكتمل أو تالف"
+                ?: message(R.string.journal_err_corrupt_record, "سجل معاملة غير مكتمل أو تالف")
             corrupted.add(CorruptedJournalRecord(filePath = badFile.absolutePath, reason = errMsg))
         }
 

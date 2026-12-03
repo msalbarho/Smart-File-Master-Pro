@@ -34,11 +34,17 @@ import java.util.zip.ZipOutputStream
 class FileRepository(
     private val context: Context,
     val engine: FileOperationsEngine = FileOperationsEngine(
-        journalStore = FileTransactionJournalStore(File(context.filesDir, "sfm_journal")),
+        journalStore = FileTransactionJournalStore(
+            journalDir = File(context.filesDir, "sfm_journal"),
+            messageContext = context,
+        ),
         messageContext = context,
     ),
     val recycleBinManager: RecycleBinManager = RecycleBinManager(messageContext = context),
 ) {
+    private fun appString(@androidx.annotation.StringRes id: Int, vararg args: Any): String =
+        AppLanguage.localizedContext(context).getString(id, *args)
+
     private val archiveManager = ArchiveManager(messageContext = context)
 
     suspend fun recoverInterruptedTransactions(): RecoveryReport =
@@ -174,10 +180,10 @@ class FileRepository(
         runCatching {
             val dir = File(path)
             if (!dir.exists() || !dir.isDirectory) {
-                throw IllegalStateException("المجلد غير موجود")
+                throw IllegalStateException(appString(com.example.R.string.file_repo_folder_missing))
             }
             val children = dir.listFiles()
-                ?: throw IllegalStateException("تعذرت قراءة محتويات المجلد — تحقق من صلاحيات التخزين")
+                ?: throw IllegalStateException(appString(com.example.R.string.file_repo_folder_unreadable))
             val mapped = children
                 .asSequence()
                 .filter { !RecycleBinManager.isInsideTrash(it.absolutePath) && (showHidden || !it.isHidden) }
@@ -317,7 +323,7 @@ class FileRepository(
     suspend fun getFileDetails(path: String): Result<FileDetails> = withContext(Dispatchers.IO) {
         runCatching {
             val file = File(path)
-            if (!file.exists()) throw IllegalStateException("الملف غير موجود")
+            if (!file.exists()) throw IllegalStateException(appString(com.example.R.string.file_repo_file_missing))
             val item = file.toFileItem(showHidden = true)
             var totalSize = 0L
             var folders = 0

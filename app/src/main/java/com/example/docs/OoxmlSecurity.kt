@@ -43,7 +43,7 @@ object OoxmlSecurity {
     const val MAX_COMPRESSION_RATIO: Long = 100L
     const val RATIO_CHECK_MIN_BYTES: Long = 256L * 1024L
 
-    fun newSecureDocumentBuilder(): DocumentBuilder {
+    fun newSecureDocumentBuilder(messages: DocumentTransactionSaver? = null): DocumentBuilder {
         val factory = DocumentBuilderFactory.newInstance().apply {
             isNamespaceAware = true
             isValidating = false
@@ -61,27 +61,34 @@ object OoxmlSecurity {
             runCatching { setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
         }
         return factory.newDocumentBuilder().apply {
-            setEntityResolver { _, _ -> throw IOException("External XML entities and DTDs are forbidden") }
+            setEntityResolver { _, _ ->
+                throw IOException(
+                    messages?.message(R.string.ooxml_err_dtd_forbidden, "External XML entities and DTDs are forbidden")
+                        ?: "External XML entities and DTDs are forbidden",
+                )
+            }
         }
     }
 
-    fun parseXmlStrict(bytes: ByteArray): Document {
-        if (bytes.isEmpty()) throw IOException("Empty XML content")
+    fun parseXmlStrict(bytes: ByteArray, messages: DocumentTransactionSaver? = null): Document {
+        fun msg(id: Int, fallback: String, vararg args: Any): String =
+            messages?.message(id, fallback, *args) ?: fallback
+        if (bytes.isEmpty()) throw IOException(msg(R.string.ooxml_err_empty_xml, "Empty XML content"))
         if (bytes.size.toLong() > MAX_XML_ENTRY_BYTES) {
-            throw IOException("XML entry exceeds safe memory limit (${bytes.size} bytes)")
+            throw IOException(msg(R.string.ooxml_err_xml_memory, "XML entry exceeds safe memory limit (${bytes.size} bytes)", bytes.size))
         }
         if (containsUnsafeDtdOrEntityDeclaration(bytes)) {
-            throw IOException("XML DOCTYPE and ENTITY declarations are forbidden")
+            throw IOException(msg(R.string.ooxml_err_dtd_forbidden, "XML DOCTYPE and ENTITY declarations are forbidden"))
         }
         val document = ByteArrayInputStream(bytes).use { stream ->
-            newSecureDocumentBuilder().parse(stream)
+            newSecureDocumentBuilder(messages).parse(stream)
         }
         var node: Node = document
         var depth = 0
         while (true) {
             val child = node.firstChild
             if (child != null) {
-                if (++depth > 128) throw IOException("XML nesting exceeds safe limit")
+                if (++depth > 128) throw IOException(msg(R.string.ooxml_err_xml_depth, "XML nesting exceeds safe limit"))
                 node = child
                 continue
             }
@@ -148,12 +155,15 @@ object OoxmlSecurity {
         zip: ZipFile,
         entry: ZipEntry,
         maxBytes: Long = MAX_XML_ENTRY_BYTES,
+        messages: DocumentTransactionSaver? = null,
     ): ByteArray {
+        fun msg(id: Int, fallback: String, vararg args: Any): String =
+            messages?.message(id, fallback, *args) ?: fallback
         if (!isSafeArchiveEntryName(entry.name)) {
-            throw IOException("Unsafe archive entry path: ${entry.name}")
+            throw IOException(msg(R.string.ooxml_err_unsafe_entry, "Unsafe archive entry path: ${entry.name}", entry.name))
         }
         if (entry.size > maxBytes) {
-            throw IOException("Archive entry '${entry.name}' exceeds size ceiling")
+            throw IOException(msg(R.string.ooxml_err_entry_size, "Archive entry '${entry.name}' exceeds size ceiling", entry.name))
         }
         val compressedSize = entry.compressedSize
         val baos = ByteArrayOutputStream()
@@ -166,15 +176,17 @@ object OoxmlSecurity {
                 if (read == -1) break
                 totalRead += read
                 if (totalRead > maxBytes || totalRead > entry.size) {
-                    throw IOException("Archive entry '${entry.name}' exceeded max decoded size")
+                    throw IOException(msg(R.string.ooxml_err_entry_decoded, "Archive entry '${entry.name}' exceeded max decoded size", entry.name))
                 }
                 if (compressedSize > 0L && totalRead > RATIO_CHECK_MIN_BYTES && (totalRead / compressedSize) > MAX_COMPRESSION_RATIO) {
-                    throw IOException("Archive entry '${entry.name}' triggered compression ratio limit")
+                    throw IOException(msg(R.string.ooxml_err_entry_ratio, "Archive entry '${entry.name}' triggered compression ratio limit", entry.name))
                 }
                 baos.write(buf, 0, read)
                 crc.update(buf, 0, read)
             }
-            if (totalRead != entry.size || crc.value != entry.crc) throw IOException("Invalid ZIP entry integrity")
+            if (totalRead != entry.size || crc.value != entry.crc) {
+                throw IOException(msg(R.string.ooxml_err_zip_integrity, "Invalid ZIP entry integrity"))
+            }
         }
         return baos.toByteArray()
     }
@@ -235,14 +247,14 @@ object OoxmlSecurity {
                 val rootRelsEntry = zip.getEntry("_rels/.rels")
                     ?: return@use invalid(R.string.engine_package_relationships, "ينقص الملف _rels/.rels")
 
-                parseXmlStrict(readEntryBytesBounded(zip, contentTypesEntry))
-                parseXmlStrict(readEntryBytesBounded(zip, rootRelsEntry))
+                parseXmlStrict(readEntryBytesBounded(zip, contentTypesEntry, messages = messages), messages)
+                parseXmlStrict(readEntryBytesBounded(zip, rootRelsEntry, messages = messages), messages)
 
                 when (expectedKind) {
                     OoxmlKind.DOCX -> {
                         val docEntry = zip.getEntry("word/document.xml")
                             ?: return@use invalid(R.string.engine_package_word_xml, "ينقص الملف الرئيسي word/document.xml")
-                        val docXml = parseXmlStrict(readEntryBytesBounded(zip, docEntry))
+                        val docXml = parseXmlStrict(readEntryBytesBounded(zip, docEntry, messages = messages), messages)
                         val bodyNodes = docXml.getElementsByTagNameNS("*", "body")
                         if (bodyNodes.length == 0 && docXml.getElementsByTagName("w:body").length == 0) {
                             return@use invalid(R.string.engine_package_word_body, "بنية word/document.xml تفتقر إلى العنصر body")
@@ -251,18 +263,18 @@ object OoxmlSecurity {
                     OoxmlKind.XLSX -> {
                         val wbEntry = zip.getEntry("xl/workbook.xml")
                             ?: return@use invalid(R.string.engine_package_workbook_xml, "ينقص الملف الرئيسي xl/workbook.xml")
-                        val wbXml = parseXmlStrict(readEntryBytesBounded(zip, wbEntry))
+                        val wbXml = parseXmlStrict(readEntryBytesBounded(zip, wbEntry, messages = messages), messages)
                         val sheets = wbXml.getElementsByTagNameNS("*", "sheet")
                         if (sheets.length == 0 && wbXml.getElementsByTagName("sheet").length == 0) {
                             return@use invalid(R.string.engine_package_sheets, "المصنف لا يحتوي على أي ورقة عمل صالحة")
                         }
                         val wbRels = zip.getEntry("xl/_rels/workbook.xml.rels")
                             ?: return@use invalid(R.string.engine_package_workbook_rels, "ينقص ملف علاقات المصنف xl/_rels/workbook.xml.rels")
-                        parseXmlStrict(readEntryBytesBounded(zip, wbRels))
+                        parseXmlStrict(readEntryBytesBounded(zip, wbRels, messages = messages), messages)
                         val sheet1 = zip.entries().toList().firstOrNull {
                             it.name.startsWith("xl/worksheets/") && it.name.endsWith(".xml")
                         } ?: return@use invalid(R.string.engine_package_sheet_xml, "لا توجد أوراق عمل XML صالحة داخل xl/worksheets/")
-                        parseXmlStrict(readEntryBytesBounded(zip, sheet1))
+                        parseXmlStrict(readEntryBytesBounded(zip, sheet1, messages = messages), messages)
                     }
                 }
 

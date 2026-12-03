@@ -352,7 +352,7 @@ fun PdfViewerScreen(
                             if (renderedBitmap != null) {
                                 Image(
                                     bitmap = renderedBitmap!!.asImageBitmap(),
-                                    contentDescription = "Page ${pageIndex + 1}",
+                                    contentDescription = stringResource(R.string.pdf_page_cd, pageIndex + 1),
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier.fillMaxSize(),
                                 )
@@ -412,6 +412,7 @@ fun PdfViewerScreen(
                         fontSize = 16.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                         modifier = Modifier.weight(1f),
                     )
                     Box {
@@ -486,6 +487,7 @@ fun PdfViewerScreen(
                             fontFamily = RobotoFontFamily,
                             fontWeight = FontWeight.Medium,
                             fontSize = 14.sp,
+                            style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable(enabled = pageCount > 1) { showJumpDialog = true }

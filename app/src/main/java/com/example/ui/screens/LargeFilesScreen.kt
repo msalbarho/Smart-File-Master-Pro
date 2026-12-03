@@ -42,7 +42,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -152,7 +154,13 @@ fun LargeFilesScreen(
                     FilterChip(
                         selected = minMb == mb,
                         onClick = { viewModel.setLargeFilesMinMb(mb) },
-                        label = { Text(">= $mb MB", fontSize = 12.sp) },
+                        label = {
+                            Text(
+                                text = stringResource(R.string.large_files_min_size_chip, mb),
+                                fontSize = 12.sp,
+                                style = TextStyle(textDirection = TextDirection.Ltr),
+                            )
+                        },
                     )
                 }
             }
@@ -257,6 +265,7 @@ fun LargeFilesScreen(
                                     fontSize = 14.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    style = TextStyle(textDirection = TextDirection.Content),
                                 )
                                 Text(
                                     text = entry.parentPath,
@@ -264,6 +273,7 @@ fun LargeFilesScreen(
                                     fontSize = 11.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    style = TextStyle(textDirection = TextDirection.Ltr),
                                 )
                                 Text(
                                     text = "${FileFormatters.formatSize(entry.sizeBytes)} • ${FileFormatters.formatDate(entry.lastModifiedMillis)}",

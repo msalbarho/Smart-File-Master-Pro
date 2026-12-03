@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -37,7 +38,6 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
@@ -522,11 +522,12 @@ fun FileItemRow(
                     style = TextStyle(textDirection = TextDirection.Content),
                 )
                 Spacer(modifier = Modifier.height(2.dp))
+                val countLabel = if (item.isDirectory) com.example.ui.localizedItemCount(item.childCount) else ""
                 val meta = if (item.isDirectory) {
                     if (compact) {
-                        FileFormatters.formatItemCount(item.childCount)
+                        countLabel
                     } else {
-                        "${FileFormatters.formatDate(item.lastModifiedMillis)}  |  ${FileFormatters.formatItemCount(item.childCount)}"
+                        "${FileFormatters.formatDate(item.lastModifiedMillis)}  |  $countLabel"
                     }
                 } else {
                     if (compact) {
@@ -697,9 +698,10 @@ fun FileActionBottomSheet(
                         color = appColors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(textDirection = TextDirection.Content),
                     )
                     Text(
-                        text = if (item.isDirectory) FileFormatters.formatItemCount(item.childCount)
+                        text = if (item.isDirectory) com.example.ui.localizedItemCount(item.childCount)
                         else "${FileFormatters.formatSize(item.sizeBytes)} • ${FileFormatters.formatDate(item.lastModifiedMillis)}",
                         fontFamily = NotoSansArabicFontFamily,
                         fontSize = 12.sp,
@@ -709,11 +711,11 @@ fun FileActionBottomSheet(
             }
             HorizontalDivider(thickness = 0.5.dp, color = appColors.divider)
 
-            SheetActionRow(Icons.Rounded.OpenInNew, stringResource(R.string.action_open)) {
+            SheetActionRow(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.action_open)) {
                 onDismiss(); onOpen()
             }
             if (!item.isDirectory) {
-                SheetActionRow(Icons.Rounded.OpenInNew, stringResource(R.string.action_open_with)) {
+                SheetActionRow(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.action_open_with)) {
                     onDismiss(); onOpenWith()
                 }
             }

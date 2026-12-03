@@ -63,6 +63,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,11 +77,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -496,6 +501,7 @@ fun VideoPlayerScreen(
                             fontSize = 15.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(textDirection = TextDirection.Content),
                         )
                         if (paths.size > 1) {
                             Text(
@@ -503,6 +509,7 @@ fun VideoPlayerScreen(
                                 fontFamily = RobotoFontFamily,
                                 fontSize = 11.5.sp,
                                 color = Color.White.copy(alpha = 0.75f),
+                                style = TextStyle(textDirection = TextDirection.Ltr),
                             )
                         }
                     }
@@ -572,126 +579,128 @@ fun VideoPlayerScreen(
                 color = Color.Black.copy(alpha = 0.78f),
                 contentColor = Color.White,
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    if (showVolumeSlider) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White.copy(alpha = 0.1f))
-                                .padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Slider(
-                                value = if (isMuted) 0f else volumeLevel,
-                                onValueChange = { vol ->
-                                    volumeLevel = vol
-                                    isMuted = vol <= 0.01f
-                                    mediaPlayer?.setVolume(vol, vol)
-                                },
-                                valueRange = 0f..1f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = appColors.activeAccent,
-                                    activeTrackColor = appColors.activeAccent,
-                                ),
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                    Slider(
-                        value = if (durationMs > 0) positionMs.toFloat().coerceIn(0f, durationMs.toFloat()) else 0f,
-                        onValueChange = { newPos ->
-                            isUserSeeking = true
-                            positionMs = newPos.toInt()
-                        },
-                        onValueChangeFinished = {
-                            mediaPlayer?.let { if (isPrepared) runCatching { it.seekTo(positionMs) } }
-                            isUserSeeking = false
-                        },
-                        valueRange = 0f..durationMs.coerceAtLeast(1).toFloat(),
-                        colors = SliderDefaults.colors(
-                            thumbColor = appColors.activeAccent,
-                            activeTrackColor = appColors.activeAccent,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.30f),
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = {
-                                    val mp = mediaPlayer
-                                    isMuted = !isMuted
-                                    val vol = if (isMuted) 0f else volumeLevel
-                                    mp?.setVolume(vol, vol)
-                                    showVolumeSlider = !showVolumeSlider
-                                },
+                        if (showVolumeSlider) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color.White.copy(alpha = 0.1f))
+                                    .padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(
-                                    imageVector = if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
-                                    contentDescription = stringResource(R.string.cd_mute),
+                                Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Slider(
+                                    value = if (isMuted) 0f else volumeLevel,
+                                    onValueChange = { vol ->
+                                        volumeLevel = vol
+                                        isMuted = vol <= 0.01f
+                                        mediaPlayer?.setVolume(vol, vol)
+                                    },
+                                    valueRange = 0f..1f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = appColors.activeAccent,
+                                        activeTrackColor = appColors.activeAccent,
+                                    ),
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
-                            Text(
-                                text = "${FileFormatters.formatDuration(positionMs.toLong())} / ${FileFormatters.formatDuration(durationMs.toLong())}",
-                                fontFamily = RobotoFontFamily,
-                                fontSize = 12.5.sp,
-                                color = Color.White,
-                            )
                         }
-                        if (paths.size > 1) {
+                        Slider(
+                            value = if (durationMs > 0) positionMs.toFloat().coerceIn(0f, durationMs.toFloat()) else 0f,
+                            onValueChange = { newPos ->
+                                isUserSeeking = true
+                                positionMs = newPos.toInt()
+                            },
+                            onValueChangeFinished = {
+                                mediaPlayer?.let { if (isPrepared) runCatching { it.seekTo(positionMs) } }
+                                isUserSeeking = false
+                            },
+                            valueRange = 0f..durationMs.coerceAtLeast(1).toFloat(),
+                            colors = SliderDefaults.colors(
+                                thumbColor = appColors.activeAccent,
+                                activeTrackColor = appColors.activeAccent,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.30f),
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
                                     onClick = {
-                                        if (currentIndex > 0) {
-                                            releaseActivePlayer(savePosition = true)
-                                            errorMessage = null
-                                            currentIndex--
-                                        }
+                                        val mp = mediaPlayer
+                                        isMuted = !isMuted
+                                        val vol = if (isMuted) 0f else volumeLevel
+                                        mp?.setVolume(vol, vol)
+                                        showVolumeSlider = !showVolumeSlider
                                     },
-                                    enabled = currentIndex > 0,
-                                    modifier = Modifier.testTag("video_prev_button"),
                                 ) {
-                                    Icon(Icons.Rounded.SkipPrevious, contentDescription = stringResource(R.string.cd_previous_track))
+                                    Icon(
+                                        imageVector = if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                                        contentDescription = stringResource(R.string.cd_mute),
+                                    )
                                 }
-                                IconButton(
-                                    onClick = {
-                                        if (currentIndex < paths.lastIndex) {
-                                            releaseActivePlayer(savePosition = true)
-                                            errorMessage = null
-                                            currentIndex++
-                                        }
-                                    },
-                                    enabled = currentIndex < paths.lastIndex,
-                                    modifier = Modifier.testTag("video_next_button"),
-                                ) {
-                                    Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.cd_next_track))
+                                Text(
+                                    text = "${FileFormatters.formatDuration(positionMs.toLong())} / ${FileFormatters.formatDuration(durationMs.toLong())}",
+                                    fontFamily = RobotoFontFamily,
+                                    fontSize = 12.5.sp,
+                                    color = Color.White,
+                                )
+                            }
+                            if (paths.size > 1) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = {
+                                            if (currentIndex > 0) {
+                                                releaseActivePlayer(savePosition = true)
+                                                errorMessage = null
+                                                currentIndex--
+                                            }
+                                        },
+                                        enabled = currentIndex > 0,
+                                        modifier = Modifier.testTag("video_prev_button"),
+                                    ) {
+                                        Icon(Icons.Rounded.SkipPrevious, contentDescription = stringResource(R.string.cd_previous_track))
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            if (currentIndex < paths.lastIndex) {
+                                                releaseActivePlayer(savePosition = true)
+                                                errorMessage = null
+                                                currentIndex++
+                                            }
+                                        },
+                                        enabled = currentIndex < paths.lastIndex,
+                                        modifier = Modifier.testTag("video_next_button"),
+                                    ) {
+                                        Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.cd_next_track))
+                                    }
                                 }
                             }
-                        }
-                        IconButton(onClick = {
-                            isFullscreen = !isFullscreen
-                            activity?.requestedOrientation = if (isFullscreen) {
-                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                            } else {
-                                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                            IconButton(onClick = {
+                                isFullscreen = !isFullscreen
+                                activity?.requestedOrientation = if (isFullscreen) {
+                                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                } else {
+                                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                }
+                            }) {
+                                Icon(
+                                    imageVector = if (isFullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                                    contentDescription = stringResource(R.string.cd_fullscreen),
+                                )
                             }
-                        }) {
-                            Icon(
-                                imageVector = if (isFullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
-                                contentDescription = stringResource(R.string.cd_fullscreen),
-                            )
                         }
                     }
                 }

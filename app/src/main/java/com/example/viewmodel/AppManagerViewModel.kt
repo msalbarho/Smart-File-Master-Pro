@@ -210,7 +210,7 @@ class AppManagerViewModel(application: Application) : AndroidViewModel(applicati
 
             try {
                 targets.forEachIndexed { idx, app ->
-                    if (exportCancelRequested) throw CancellationException("تم إلغاء التصدير")
+                    if (exportCancelRequested) throw CancellationException(appString(R.string.engine_export_cancel))
                     _exportProgress.value = ApkExportProgress(
                         currentAppName = app.appName,
                         currentIndex = idx + 1,

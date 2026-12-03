@@ -34,6 +34,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignRight
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
@@ -45,11 +47,9 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FormatBold
 import androidx.compose.material.icons.rounded.FormatColorText
 import androidx.compose.material.icons.rounded.FormatItalic
-import androidx.compose.material.icons.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material.icons.rounded.FormatUnderlined
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.SaveAs
 import androidx.compose.material.icons.rounded.SelectAll
@@ -307,6 +307,7 @@ fun DocxEditorScreen(
                                     fontSize = 15.5.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    style = TextStyle(textDirection = TextDirection.Content),
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
                                 if (isDirty) UnsavedChangesBadge()
@@ -348,7 +349,7 @@ fun DocxEditorScreen(
                                 )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.action_open_with), fontFamily = NotoSansArabicFontFamily) },
-                                    leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
                                     onClick = {
                                         showMoreMenu = false
                                         if (!FileFormatters.openFileExternally(context, file)) {
@@ -495,7 +496,7 @@ fun DocxEditorScreen(
                                 },
                                 enabled = selectedParagraph != null,
                             ) {
-                                Icon(Icons.Rounded.FormatListBulleted, stringResource(R.string.ui_bulleted_list))
+                                Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, stringResource(R.string.ui_bulleted_list))
                             }
                             IconButton(
                                 onClick = {

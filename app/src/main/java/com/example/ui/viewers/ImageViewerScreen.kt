@@ -36,12 +36,12 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.BrokenImage
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -74,8 +74,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -297,7 +299,7 @@ fun ImageViewerScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = appColors.activeAccent),
                                 modifier = Modifier.testTag("image_open_with_fallback"),
                             ) {
-                                Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(stringResource(R.string.action_open_with), fontFamily = NotoSansArabicFontFamily)
                             }
@@ -395,6 +397,7 @@ fun ImageViewerScreen(
                             fontSize = 15.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(textDirection = TextDirection.Content),
                         )
                         Text(
                             text = "${pagerState.currentPage + 1}/${paths.size} • ${currentMetadata.dimensionsText} • ${FileFormatters.formatSize(currentMetadata.sizeBytes)}",
@@ -403,6 +406,7 @@ fun ImageViewerScreen(
                             color = Color.White.copy(alpha = 0.76f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(textDirection = TextDirection.Ltr),
                         )
                     }
                     Box {
@@ -412,7 +416,7 @@ fun ImageViewerScreen(
                         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.action_open_with), fontFamily = NotoSansArabicFontFamily) },
-                                leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
                                 onClick = {
                                     showMenu = false
                                     if (!FileFormatters.openFileExternally(context, currentFile)) {
@@ -459,7 +463,7 @@ fun ImageViewerScreen(
                             Toast.makeText(context, context.getString(R.string.err_no_external_app), Toast.LENGTH_SHORT).show()
                         }
                     }) {
-                        Icon(Icons.Rounded.OpenInNew, contentDescription = stringResource(R.string.action_open_with))
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = stringResource(R.string.action_open_with))
                     }
                     IconButton(onClick = { FileFormatters.shareFiles(context, listOf(currentFile)) }) {
                         Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.action_share))

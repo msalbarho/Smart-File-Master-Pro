@@ -232,7 +232,7 @@ internal fun InstalledApplicationsPane(
         )
         if (selectedApps.isNotEmpty()) {
             TextButton(onClick = { menu = selectedApps.first() }) {
-                Text(stringResource(R.string.device_app_multi) + " (${selectedApps.size})")
+                Text(stringResource(R.string.device_app_multi_count, selectedApps.size))
             }
             TextButton(onClick = { selected = arrayListOf() }) {
                 Text(stringResource(R.string.device_app_clear_selection, selectedApps.size))
@@ -259,10 +259,24 @@ internal fun InstalledApplicationsPane(
                     ) {
                         AppPackageIcon(app.packageName, app.lastUpdateTime.toString(), sizeDp = 28)
                         Column(Modifier.weight(1f)) {
-                            Text(app.appName, maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.textPrimary,
-                                style = MaterialTheme.typography.bodyMedium)
-                            Text(app.packageName, maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.textSecondary,
-                                style = MaterialTheme.typography.labelSmall)
+                            Text(
+                                app.appName,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = colors.textPrimary,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+                                ),
+                            )
+                            Text(
+                                app.packageName,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = colors.textSecondary,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    textDirection = androidx.compose.ui.text.style.TextDirection.Ltr,
+                                ),
+                            )
                         }
                         if (checked) Text("✓", color = colors.activeAccent)
                     }
