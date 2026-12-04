@@ -748,4 +748,8 @@
     <string name="archive_engine_preview_unsupported">لا يمكن معاينة العنصر المحدد</string>
     <string name="journal_err_dir_unreadable">تعذر قراءة مجلد سجلات المعاملات</string>
     <string name="journal_err_corrupt_record">سجل معاملة غير مكتمل أو تالف</string>
+    <string name="all_files_disclosure_title">الإفصاح عن صلاحية الوصول إلى جميع الملفات</string>
+    <string name="all_files_disclosure_body">تطبيق Smart File Master Pro هو مدير ملفات، ويحتاج إلى صلاحية الوصول إلى جميع الملفات حتى يستعرض ملفاتك ومجلداتك وينسخها وينقلها ويحذفها على الجهاز.\n\nملفاتك تبقى على جهازك ولا تُرفع إلى أي خادم.</string>
+    <string name="action_continue">متابعة</string>
+    <string name="action_not_now">ليس الآن</string>
 </resources>

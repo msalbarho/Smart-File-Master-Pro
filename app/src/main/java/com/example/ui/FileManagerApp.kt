@@ -119,6 +119,7 @@ import com.example.model.ExplorerDisplayMode
 import com.example.model.FileCategory
 import com.example.model.FileDetails
 import com.example.model.FileItem
+import com.example.ui.components.AllFilesAccessDisclosureDialog
 import com.example.ui.components.ArchiveBrowserDialog
 import com.example.ui.components.ArchiveDestination
 import com.example.model.PaneId
@@ -307,6 +308,7 @@ fun FileManagerApp(
             var deleteTargets by remember { mutableStateOf<Pair<PaneId, List<String>>?>(null) }
             var detailsTarget by remember { mutableStateOf<FileDetails?>(null) }
             var sortTargetPaneId by remember { mutableStateOf<PaneId?>(null) }
+            var showStorageAccessDisclosure by remember { mutableStateOf(false) }
 
             val legacyPermissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestMultiplePermissions(),
@@ -331,7 +333,7 @@ fun FileManagerApp(
                 }
             }
 
-            fun requestStorageAccess() {
+            fun launchSystemStorageAccessSettings() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
                         data = Uri.parse("package:${context.packageName}")
@@ -347,6 +349,10 @@ fun FileManagerApp(
                         )
                     )
                 }
+            }
+
+            fun requestStorageAccess() {
+                showStorageAccessDisclosure = true
             }
 
             // Refresh on resume in case user toggled All Files Access in Settings
@@ -810,7 +816,8 @@ fun FileManagerApp(
                                             operationProgress != null ||
                                             conflictPrompt != null ||
                                             batchResult != null ||
-                                            recoveryReport != null
+                                            recoveryReport != null ||
+                                            showStorageAccessDisclosure
 
                                         Column(modifier = Modifier.fillMaxSize()) {
                                             Box {
@@ -1638,6 +1645,16 @@ fun FileManagerApp(
                             paneId = targetPaneId,
                             applyToBoth = applyToBoth,
                         )
+                    },
+                )
+            }
+
+            if (showStorageAccessDisclosure) {
+                AllFilesAccessDisclosureDialog(
+                    onDismiss = { showStorageAccessDisclosure = false },
+                    onContinue = {
+                        showStorageAccessDisclosure = false
+                        launchSystemStorageAccessSettings()
                     },
                 )
             }

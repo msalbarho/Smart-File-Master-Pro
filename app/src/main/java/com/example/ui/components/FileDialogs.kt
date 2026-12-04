@@ -1229,3 +1229,60 @@ internal fun NewDocumentDialogContent(
     }
 }
 
+@Composable
+fun AllFilesAccessDisclosureDialog(
+    onDismiss: () -> Unit,
+    onContinue: () -> Unit,
+) {
+    val appColors = LocalAppColors.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = appColors.listSurface,
+        modifier = Modifier.testTag("all_files_disclosure_dialog"),
+        title = {
+            Text(
+                text = stringResource(R.string.all_files_disclosure_title),
+                fontFamily = NotoSansArabicFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 17.sp,
+                color = appColors.textPrimary,
+            )
+        },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    text = stringResource(R.string.all_files_disclosure_body),
+                    fontFamily = NotoSansArabicFontFamily,
+                    fontSize = 14.sp,
+                    color = appColors.textPrimary,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onContinue,
+                colors = ButtonDefaults.buttonColors(containerColor = appColors.activeAccent),
+                modifier = Modifier.testTag("all_files_disclosure_continue_button"),
+            ) {
+                Text(
+                    text = stringResource(R.string.action_continue),
+                    fontFamily = NotoSansArabicFontFamily,
+                    color = Color.White,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("all_files_disclosure_not_now_button"),
+            ) {
+                Text(
+                    text = stringResource(R.string.action_not_now),
+                    fontFamily = NotoSansArabicFontFamily,
+                    color = appColors.textSecondary,
+                )
+            }
+        },
+    )
+}
+

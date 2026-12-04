@@ -732,4 +732,8 @@
     <string name="archive_engine_preview_unsupported">The selected entry cannot be previewed</string>
     <string name="journal_err_dir_unreadable">Could not read transaction journal folder</string>
     <string name="journal_err_corrupt_record">Incomplete or corrupted transaction journal record</string>
+    <string name="all_files_disclosure_title">All Files Access Disclosure</string>
+    <string name="all_files_disclosure_body">Smart File Master Pro is a file manager and needs All Files Access permission to browse, copy, move, and delete your files on the device.\n\nYour files remain on your device and are never uploaded to any server.</string>
+    <string name="action_continue">Continue</string>
+    <string name="action_not_now">Not now</string>
 </resources>
