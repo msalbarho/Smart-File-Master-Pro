@@ -26,3 +26,6 @@ Permissions declared by the app are used exclusively on-device for its core func
 
 ## 4. Updates
 If privacy practices change in future updates, this policy will be updated alongside the app release and at the privacy policy URL published by the app owner.
+
+## 5. Contact
+For questions about this privacy policy, contact the app publisher at: m.s.albarho@gmail.com

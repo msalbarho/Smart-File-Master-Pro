@@ -1,3 +1,4 @@
+import java.util.Properties
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 
 plugins {
@@ -22,14 +23,20 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  // Read signing credentials from the local signing process environment.
+  // Release signing: prefer a local gitignored keystore.properties, then environment variables.
+  val releaseKeystoreProperties = Properties()
+  val releaseKeystorePropertiesFile = rootProject.file("keystore.properties")
+  if (releaseKeystorePropertiesFile.exists()) {
+    releaseKeystorePropertiesFile.inputStream().use { stream -> releaseKeystoreProperties.load(stream) }
+  }
+
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
+      val keystorePath = releaseKeystoreProperties.getProperty("storeFile")?.trim()?.takeIf { it.isNotEmpty() } ?: System.getenv("KEYSTORE_PATH")?.trim()?.takeIf { it.isNotEmpty() } ?: "${rootDir}/my-upload-key.jks"
       storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = System.getenv("KEY_ALIAS") ?: "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      storePassword = releaseKeystoreProperties.getProperty("storePassword")?.trim()?.takeIf { it.isNotEmpty() } ?: System.getenv("STORE_PASSWORD")?.trim()?.takeIf { it.isNotEmpty() }
+      keyAlias = releaseKeystoreProperties.getProperty("keyAlias")?.trim()?.takeIf { it.isNotEmpty() } ?: System.getenv("KEY_ALIAS")?.trim()?.takeIf { it.isNotEmpty() } ?: "upload"
+      keyPassword = releaseKeystoreProperties.getProperty("keyPassword")?.trim()?.takeIf { it.isNotEmpty() } ?: System.getenv("KEY_PASSWORD")?.trim()?.takeIf { it.isNotEmpty() }
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
