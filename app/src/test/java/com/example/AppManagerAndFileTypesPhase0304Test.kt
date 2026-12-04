@@ -284,7 +284,7 @@ class AppManagerAndFileTypesPhase0304Test {
                 androidx.core.content.FileProvider.getUriForFile(appContext, authority, apks.canonicalFile)
             }.exceptionOrNull()?.message, apksUri)
             assertEquals("content", apkUri!!.scheme)
-            assertEquals("com.aistudio.filemaster.kxrmpq.fileprovider", apkUri.authority)
+            assertEquals("com.smartfilemaster.pro.fileprovider", apkUri.authority)
             assertEquals("application/vnd.android.package-archive", FileFormatters.getMimeType(apk))
             assertEquals("application/zip", FileFormatters.getMimeType(apks))
         } finally {

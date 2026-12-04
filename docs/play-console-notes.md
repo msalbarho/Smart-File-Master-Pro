@@ -2,7 +2,7 @@
 
 ## 1. هوية التطبيق الحالية
 - **اسم التطبيق**: `Smart File Master Pro`
-- **معرّف التطبيق (`applicationId`)**: `com.aistudio.filemaster.kxrmpq`
+- **معرّف التطبيق (`applicationId`)**: `com.smartfilemaster.pro`
 - **أدنى إصدار مدعوم (`minSdk`)**: `24`
 - **الإصدار المستهدف (`targetSdk`)**: `36`
 - **رقم الإصدار (`versionCode` / `versionName`)**: `2` / `1.0.0`

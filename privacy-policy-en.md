@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-03
 
-This Privacy Policy applies to the offline Android application **Smart File Master Pro** (package ID: `com.aistudio.filemaster.kxrmpq`).
+This Privacy Policy applies to the offline Android application **Smart File Master Pro** (package ID: `com.smartfilemaster.pro`).
 
 ## 1. Offline Operation & Zero Data Collection
 - **Smart File Master Pro** operates completely locally on the user's device (offline), does not require an internet connection, and does not declare the `INTERNET` permission in `AndroidManifest.xml`.

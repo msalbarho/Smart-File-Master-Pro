@@ -2,7 +2,7 @@
 
 آخر تحديث: 2026-12-03
 
-تنطبق سياسة الخصوصية هذه على تطبيق Android المحلي **Smart File Master Pro** (معرّف الحزمة: `com.aistudio.filemaster.kxrmpq`).
+تنطبق سياسة الخصوصية هذه على تطبيق Android المحلي **Smart File Master Pro** (معرّف الحزمة: `com.smartfilemaster.pro`).
 
 ## 1. العمل دون اتصال بالإنترنت وعدم جمع البيانات
 - يعمل تطبيق **Smart File Master Pro** بالكامل محلياً على جهاز المستخدم (Offline) ولا يحتاج إلى اتصال بالإنترنت، ولا يطلب إذن `INTERNET` في ملف التعريف (`AndroidManifest.xml`).
