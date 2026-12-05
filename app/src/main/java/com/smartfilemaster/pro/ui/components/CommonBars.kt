@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.Unarchive
@@ -651,6 +652,7 @@ fun FileActionBottomSheet(
     onMove: () -> Unit,
     onRename: () -> Unit,
     onShare: () -> Unit,
+    onSaveToCloud: (() -> Unit)? = null,
     onCompress: () -> Unit,
     onExtract: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -731,6 +733,11 @@ fun FileActionBottomSheet(
             if (!item.isDirectory) {
                 SheetActionRow(Icons.Rounded.Share, stringResource(R.string.action_share)) {
                     onDismiss(); onShare()
+                }
+                if (onSaveToCloud != null) {
+                    SheetActionRow(Icons.Rounded.CloudUpload, stringResource(R.string.cloud_save_to)) {
+                        onDismiss(); onSaveToCloud()
+                    }
                 }
             }
             if (item.category == FileCategory.ZIP && com.smartfilemaster.pro.data.ArchiveManager.isArchiveFileName(item.name)) {

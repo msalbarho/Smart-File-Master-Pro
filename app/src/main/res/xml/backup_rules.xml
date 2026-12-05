@@ -5,5 +5,7 @@
     <exclude domain="file" path="datastore" />
     <exclude domain="file" path=".sfm_trash" />
     <exclude domain="sharedpref" path="viewer_resume_store.xml" />
+    <exclude domain="sharedpref" path="sfm_network_connections.xml" />
+    <exclude domain="file" path="crash_logs" />
 </full-backup-content>
 

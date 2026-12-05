@@ -6,6 +6,8 @@
         <exclude domain="file" path="datastore" />
         <exclude domain="file" path=".sfm_trash" />
         <exclude domain="sharedpref" path="viewer_resume_store.xml" />
+        <exclude domain="sharedpref" path="sfm_network_connections.xml" />
+        <exclude domain="file" path="crash_logs" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="sfm_journal" />
@@ -13,6 +15,8 @@
         <exclude domain="file" path="datastore" />
         <exclude domain="file" path=".sfm_trash" />
         <exclude domain="sharedpref" path="viewer_resume_store.xml" />
+        <exclude domain="sharedpref" path="sfm_network_connections.xml" />
+        <exclude domain="file" path="crash_logs" />
     </device-transfer>
 </data-extraction-rules>
 

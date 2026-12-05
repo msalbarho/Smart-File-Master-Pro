@@ -126,6 +126,9 @@ dependencies {
   implementation(libs.xz)
   implementation(libs.junrar)
   implementation(libs.coil.compose)
+  // Network access (SMB2/3 and FTP/FTPS)
+  implementation(libs.smbj)
+  implementation(libs.commons.net)
   // implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)
   // Uncomment to use Firestore:

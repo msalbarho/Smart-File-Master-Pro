@@ -252,7 +252,7 @@ object FileFormatters {
         "com.samsung.android.packageinstaller",
     )
 
-    /** Plain .apk files are installed directly; split archives (.apks/.xapk) keep the generic open flow. */
+    /** Plain .apk files go to the system installer; split archives (.apks/.xapk/.apkm) use [com.smartfilemaster.pro.install.SplitApkInstaller]. */
     fun isInstallableApk(file: File): Boolean = file.extension.equals("apk", ignoreCase = true)
 
     fun canInstallPackages(context: Context): Boolean =
@@ -310,6 +310,16 @@ object FileFormatters {
     }
 
     fun openFileExternally(context: Context, file: File): Boolean {
+        if (com.smartfilemaster.pro.install.SplitApkInstaller.isSplitArchive(file)) {
+            if (!canInstallPackages(context)) {
+                return runCatching {
+                    context.startActivity(unknownSourcesSettingsIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    true
+                }.getOrDefault(false)
+            }
+            com.smartfilemaster.pro.install.SplitApkInstaller.install(context, file)
+            return true
+        }
         if (isInstallableApk(file)) {
             if (!canInstallPackages(context)) {
                 return runCatching {

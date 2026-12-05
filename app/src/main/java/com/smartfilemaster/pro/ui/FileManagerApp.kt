@@ -122,6 +122,15 @@ import com.smartfilemaster.pro.model.FileItem
 import com.smartfilemaster.pro.ui.components.AllFilesAccessDisclosureDialog
 import com.smartfilemaster.pro.ui.components.ArchiveBrowserDialog
 import com.smartfilemaster.pro.ui.components.ArchiveDestination
+import com.smartfilemaster.pro.install.SplitApkInstaller
+import com.smartfilemaster.pro.ui.screens.NetworkScreen
+import com.smartfilemaster.pro.ui.screens.StorageSearchScreen
+import com.smartfilemaster.pro.util.CloudTransfer
+import com.smartfilemaster.pro.util.CrashReporter
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.automirrored.rounded.ManageSearch
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import com.smartfilemaster.pro.model.PaneId
 import com.smartfilemaster.pro.model.PaneViewMode
 import com.smartfilemaster.pro.ui.components.BatchResultDialog
@@ -183,6 +192,8 @@ private object Routes {
     const val FAVORITES = "favorites"
     const val SETTINGS = "settings"
     const val STORAGE_ANALYZER = "storage_analyzer"
+    const val NETWORK = "network"
+    const val SEARCH = "storage_search"
 }
 
 private sealed class ActiveViewer {
@@ -209,6 +220,8 @@ fun FileManagerApp(
     treeViewModel: TreeViewModel = viewModel(),
     appManagerViewModel: AppManagerViewModel = viewModel(),
     storageAnalyzerViewModel: StorageAnalyzerViewModel = viewModel(),
+    networkViewModel: com.smartfilemaster.pro.viewmodel.NetworkViewModel = viewModel(),
+    storageSearchViewModel: com.smartfilemaster.pro.viewmodel.StorageSearchViewModel = viewModel(),
     onLanguageChange: (AppLanguage) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -423,7 +436,9 @@ fun FileManagerApp(
             ) {
                 val apk = apkAwaitingInstallPermission
                 apkAwaitingInstallPermission = null
-                if (apk != null && FileFormatters.canInstallPackages(context)) {
+                if (apk != null && FileFormatters.canInstallPackages(context) && SplitApkInstaller.isSplitArchive(apk)) {
+                    SplitApkInstaller.install(context, apk)
+                } else if (apk != null && FileFormatters.canInstallPackages(context)) {
                     if (!FileFormatters.installApk(context, apk)) {
                         scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.ui_no_installer)) }
                     }
@@ -458,7 +473,97 @@ fun FileManagerApp(
                 )
             }
 
+            // ---- Local crash report (opt-in, sent only by the user through their email app) ----
+            var pendingCrashReport by remember { mutableStateOf(CrashReporter.pendingReport(context)) }
+            pendingCrashReport?.let { report ->
+                AlertDialog(
+                    onDismissRequest = { CrashReporter.clear(context); pendingCrashReport = null },
+                    title = { Text(stringResource(R.string.crash_report_title), fontFamily = NotoSansArabicFontFamily) },
+                    text = { Text(stringResource(R.string.crash_report_message), fontFamily = NotoSansArabicFontFamily) },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                val opened = CrashReporter.openEmailApp(context, report, context.getString(R.string.crash_report_subject))
+                                if (!opened) scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.crash_report_no_email_app)) }
+                                CrashReporter.clear(context)
+                                pendingCrashReport = null
+                            },
+                            modifier = Modifier.testTag("crash_report_send"),
+                        ) { Text(stringResource(R.string.crash_report_send), fontFamily = NotoSansArabicFontFamily) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { CrashReporter.clear(context); pendingCrashReport = null }) {
+                            Text(stringResource(R.string.crash_report_dismiss), fontFamily = NotoSansArabicFontFamily)
+                        }
+                    },
+                )
+            }
+
+            com.smartfilemaster.pro.ui.components.SplitInstallStatusHost(onInstalled = { appManagerViewModel.loadAppsAndApks() })
+
+            // ---- Cloud via Storage Access Framework (no extra permissions or accounts) ----
+            fun activeLocalFolder(): String? {
+                val pane = if (activePaneId == PaneId.A) paneA else paneB
+                return explorerViewModel.filesystemPath(activePaneId)?.takeIf { it.isNotBlank() }
+                    ?: pane.currentPath.takeIf { it.isNotBlank() }
+            }
+            var pendingOpenAfterImport by remember { mutableStateOf<File?>(null) }
+            val openFromCloudLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenMultipleDocuments(),
+            ) { uris ->
+                if (uris.isEmpty()) return@rememberLauncherForActivityResult
+                val targetDir = activeLocalFolder()?.let { File(it) }
+                if (targetDir == null || !targetDir.isDirectory) {
+                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.cloud_no_target_folder)) }
+                    return@rememberLauncherForActivityResult
+                }
+                scope.launch {
+                    val result = CloudTransfer.importDocuments(context, uris, targetDir)
+                    explorerViewModel.refreshAffectedPanes(targetDir.absolutePath)
+                    val msg = if (result.failed == 0) {
+                        context.getString(R.string.cloud_import_done, result.copied.size, targetDir.name)
+                    } else {
+                        context.getString(R.string.cloud_import_partial, result.copied.size, result.failed)
+                    }
+                    snackbarHostState.showSnackbar(msg)
+                    result.copied.singleOrNull()?.let { copied -> pendingOpenAfterImport = copied }
+                }
+            }
+            var saveToCloudSource by remember { mutableStateOf<File?>(null) }
+            val saveToCloudLauncher = rememberLauncherForActivityResult(
+                contract = remember {
+                    // Pass the real MIME type so the picker keeps the file's own extension
+                    // (with "*/*" some providers append " (1)" after the extension).
+                    object : ActivityResultContracts.CreateDocument("*/*") {
+                        override fun createIntent(context: android.content.Context, input: String): android.content.Intent {
+                            val ext = input.substringAfterLast('.', "").lowercase()
+                            val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+                                ?: "application/octet-stream"
+                            return super.createIntent(context, input).setType(mime)
+                        }
+                    }
+                },
+            ) { uri ->
+                val source = saveToCloudSource
+                saveToCloudSource = null
+                if (uri == null || source == null) return@rememberLauncherForActivityResult
+                scope.launch {
+                    val ok = CloudTransfer.exportFile(context, source, uri)
+                    snackbarHostState.showSnackbar(
+                        context.getString(if (ok) R.string.cloud_export_done else R.string.cloud_export_failed, source.name)
+                    )
+                }
+            }
+
             fun openExternalChooser(file: File) {
+                if (SplitApkInstaller.isSplitArchive(file)) {
+                    if (!FileFormatters.canInstallPackages(context)) {
+                        apkInstallPermissionPrompt = file
+                    } else {
+                        SplitApkInstaller.install(context, file)
+                    }
+                    return
+                }
                 if (FileFormatters.isInstallableApk(file)) {
                     if (!FileFormatters.canInstallPackages(context)) {
                         apkInstallPermissionPrompt = file
@@ -521,6 +626,13 @@ fun FileManagerApp(
                         openExternalChooser(File(item.path))
                     }
                 }
+            }
+
+            LaunchedEffect(pendingOpenAfterImport) {
+                val imported = pendingOpenAfterImport ?: return@LaunchedEffect
+                pendingOpenAfterImport = null
+                val item = withContext(Dispatchers.IO) { explorerViewModel.fileRepository.buildFileItem(imported) }
+                openFileItem(activePaneId, item)
             }
 
             LaunchedEffect(archiveBrowserTarget, archivePreviewRequest) {
@@ -647,6 +759,50 @@ fun FileManagerApp(
                             unselectedContainerColor = Color.Transparent,
                             unselectedIconColor = appColors.textSecondary,
                             unselectedTextColor = appColors.textPrimary,
+                        )
+                        NavigationDrawerItem(
+                            label = { Text(stringResource(R.string.search_storage_title), fontFamily = NotoSansArabicFontFamily) },
+                            icon = { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ManageSearch, contentDescription = null) },
+                            selected = currentRoute == Routes.SEARCH,
+                            colors = drawerItemColors,
+                            modifier = Modifier.testTag("drawer_storage_search"),
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                navController.navigate(Routes.SEARCH) {
+                                    popUpTo(Routes.EXPLORER) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                        )
+                        NavigationDrawerItem(
+                            label = { Text(stringResource(R.string.net_title), fontFamily = NotoSansArabicFontFamily) },
+                            icon = { Icon(androidx.compose.material.icons.Icons.Rounded.Lan, contentDescription = null) },
+                            selected = currentRoute == Routes.NETWORK,
+                            colors = drawerItemColors,
+                            modifier = Modifier.testTag("drawer_network"),
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                navController.navigate(Routes.NETWORK) {
+                                    popUpTo(Routes.EXPLORER) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                        )
+                        NavigationDrawerItem(
+                            label = { Text(stringResource(R.string.cloud_open_from), fontFamily = NotoSansArabicFontFamily) },
+                            icon = { Icon(androidx.compose.material.icons.Icons.Rounded.CloudDownload, contentDescription = null) },
+                            selected = false,
+                            colors = drawerItemColors,
+                            modifier = Modifier.testTag("drawer_open_from_cloud"),
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                showExplorer()
+                                runCatching { openFromCloudLauncher.launch(arrayOf("*/*")) }.onFailure {
+                                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.err_no_external_app)) }
+                                }
+                            },
                         )
                         NavigationDrawerItem(
                             label = {
@@ -1341,6 +1497,50 @@ fun FileManagerApp(
                                         )
                                     }
 
+                                    composable(Routes.NETWORK) {
+                                        SimpleRouteScaffold(
+                                            title = stringResource(R.string.net_title),
+                                            onBack = { showExplorer() },
+                                        ) {
+                                            NetworkScreen(
+                                                viewModel = networkViewModel,
+                                                initialLocalPath = activeLocalFolder(),
+                                                onLocalFolderChanged = { path -> explorerViewModel.refreshAffectedPanes(path) },
+                                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                                            )
+                                        }
+                                    }
+
+                                    composable(Routes.SEARCH) {
+                                        val searchRoots = remember(storageRoots) {
+                                            storageRoots.filter { it.isAccessible && !it.isAppPrivate }.map { File(it.path) }
+                                        }
+                                        SimpleRouteScaffold(
+                                            title = stringResource(R.string.search_storage_title),
+                                            onBack = { showExplorer() },
+                                        ) {
+                                            StorageSearchScreen(
+                                                viewModel = storageSearchViewModel,
+                                                roots = searchRoots,
+                                                onOpen = { item ->
+                                                    if (item.isDirectory) {
+                                                        explorerViewModel.openDirectory(activePaneId, item.path)
+                                                        showExplorer()
+                                                    } else {
+                                                        openFileItem(activePaneId, item, archivePreview = true)
+                                                    }
+                                                },
+                                                onLocate = { item ->
+                                                    val parent = File(item.path).parent
+                                                    if (parent != null) {
+                                                        explorerViewModel.openDirectory(activePaneId, parent)
+                                                        showExplorer()
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+
                                     composable(Routes.STORAGE_ANALYZER) {
                                         val activePaneState = if (activePaneId == PaneId.A) paneA else paneB
                                         StorageAnalyzerScreen(
@@ -1471,6 +1671,13 @@ fun FileManagerApp(
                     },
                     onRename = { renameTarget = paneId to item },
                     onShare = { FileFormatters.shareFiles(context, listOf(File(item.path))) },
+                    onSaveToCloud = {
+                        saveToCloudSource = File(item.path)
+                        runCatching { saveToCloudLauncher.launch(item.name) }.onFailure {
+                            saveToCloudSource = null
+                            scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.err_no_external_app)) }
+                        }
+                    },
                     onCompress = { compressTargets = paneId to listOf(item.path) },
                     onExtract = {
                         archiveExtractOnOpen = true
@@ -1709,5 +1916,45 @@ fun FileManagerApp(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SimpleRouteScaffold(
+    title: String,
+    onBack: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val appColors = LocalAppColors.current
+    val skySurfaceStyle = com.smartfilemaster.pro.ui.theme.LocalSkySurfaceStyle.current
+    androidx.activity.compose.BackHandler(onBack = onBack)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(skySurfaceStyle.screenBackdrop),
+    ) {
+        androidx.compose.material3.Surface(color = skySurfaceStyle.topBarSurface, contentColor = appColors.onTopBar) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.IconButton(onClick = onBack, modifier = Modifier.testTag("route_back")) {
+                    Icon(
+                        androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.net_back),
+                    )
+                }
+                Text(
+                    text = title,
+                    fontFamily = NotoSansArabicFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 19.sp,
+                )
+            }
+        }
+        Box(modifier = Modifier.weight(1f)) { content() }
     }
 }
