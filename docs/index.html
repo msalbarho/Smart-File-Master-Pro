@@ -23,19 +23,23 @@
 
   <section id="ar">
     <h1>سياسة الخصوصية لتطبيق Smart File Master Pro</h1>
-    <p class="meta">آخر تحديث: 2026-12-04</p>
+    <p class="meta">آخر تحديث: 2026-12-05</p>
     <p>تنطبق سياسة الخصوصية هذه على تطبيق Android المحلي <strong>Smart File Master Pro</strong> (معرّف الحزمة: <code>com.smartfilemaster.pro</code>).</p>
 
-    <h2>1. العمل دون اتصال بالإنترنت وعدم جمع البيانات</h2>
+    <h2>1. العمل محلياً وعدم جمع البيانات</h2>
     <ul>
-      <li>يعمل تطبيق <strong>Smart File Master Pro</strong> بالكامل محلياً على جهاز المستخدم (Offline) ولا يحتاج إلى اتصال بالإنترنت، ولا يطلب إذن <code>INTERNET</code> في ملف التعريف (<code>AndroidManifest.xml</code>).</li>
+      <li>يعمل تطبيق <strong>Smart File Master Pro</strong> محلياً على جهاز المستخدم ولا يحتاج إلى اتصال بالإنترنت لوظائفه الأساسية. يُستخدم إذن <code>INTERNET</code> فقط لميزة «مواقع الشبكة» الاختيارية، أي للاتصال بخوادم SMB أو FTP/FTPS التي يضيفها المستخدم بنفسه (مثل حاسوبه أو جهاز NAS في منزله). لا يتصل التطبيق بأي خادم تابع للمطوّر أو لأي طرف ثالث.</li>
       <li><strong>لا يجمع التطبيق</strong> أي بيانات شخصية أو مالية أو بيانات موقع أو معرّفات أجهزة أو جهات اتصال أو بيانات استخدام.</li>
       <li><strong>لا يشارك التطبيق</strong> أي بيانات مع أي خادم أو مطوّر أو طرف ثالث.</li>
       <li><strong>لا يحتوي التطبيق</strong> على أي إعلانات أو شبكات إعلانية أو أدوات تحليلات أو تتبع.</li>
     </ul>
 
     <h2>2. بقاء ملفات المستخدم على الجهاز</h2>
-    <p>تُعالج جميع الملفات والمجلدات والمستندات والصور ومقاطع الفيديو والملفات الصوتية والأرشيفات داخل ذاكرة جهازك فقط، ولا تُرفع أو تُنسخ أو تُرسل إلى أي خادم خارجي.</p>
+    <p>تُعالج جميع الملفات والمجلدات والمستندات والصور ومقاطع الفيديو والملفات الصوتية والأرشيفات داخل ذاكرة جهازك. لا تُنقل الملفات خارج الجهاز إلا عندما يطلب المستخدم ذلك صراحةً: بالنسخ إلى خادم شبكة أضافه بنفسه أو منه، أو بالحفظ في موقع سحابي أو الفتح منه عبر نافذة اختيار الملفات الخاصة بنظام Android (مثل Google Drive أو OneDrive إن كانا مثبتين)، أو بمشاركة ملف مع تطبيق آخر. لا يستخدم التطبيق أي حسابات سحابية أو رموز دخول خاصة به.</p>
+    <ul>
+      <li><strong>بيانات اتصال الشبكة:</strong> تُحفظ عناوين الخوادم وأسماء المستخدمين على الجهاز فقط، وتُحفظ كلمات المرور مشفّرة بمفتاح من Android Keystore، وتُستثنى من النسخ الاحتياطي السحابي، ولا تُرسل إلا إلى الخادم المعني عند الاتصال.</li>
+      <li><strong>سجل الأعطال:</strong> عند توقف التطبيق بشكل غير متوقع يُحفظ سجل تقني (نوع الجهاز وإصدار Android وإصدار التطبيق وتفاصيل الخطأ) في مساحة التطبيق الخاصة على الجهاز فقط. في التشغيل التالي يُعرض على المستخدم خيار إرساله عبر تطبيق البريد الخاص به؛ ولا يُرسل أي شيء تلقائياً، ويرى المستخدم الرسالة كاملة قبل إرسالها.</li>
+    </ul>
 
     <h2>3. الأذونات المطلوبة وسبب استخدامها محلياً</h2>
     <p>يطلب التطبيق الأذونات التالية لأداء وظائفه الأساسية محلياً على الجهاز فقط:</p>
@@ -45,6 +49,10 @@
         يتم عرض حوار إفصاح واضح داخل التطبيق قبل توجيه المستخدم إلى إعدادات النظام لمنح صلاحية الوصول إلى جميع الملفات.</li>
       <li><strong>صلاحية الاطلاع على قائمة التطبيقات المثبتة وطلب إلغاء التثبيت</strong> (<code>QUERY_ALL_PACKAGES</code> و<code>REQUEST_DELETE_PACKAGES</code>):
         تُستخدم محلياً داخل ميزة «مدير التطبيقات» المدمجة لعرض قائمة التطبيقات المثبتة على الجهاز وتفاصيلها، وحفظ نسخ احتياطية محلية بصيغ <code>APK</code> / <code>APKS</code> على الجهاز، وتشغيل التطبيقات، أو فتح نافذة التأكيد الرسمية لنظام Android عند طلب المستخدم إلغاء تثبيت تطبيق.</li>
+      <li><strong>صلاحية طلب تثبيت الحزم</strong> (<code>REQUEST_INSTALL_PACKAGES</code>):
+        تُستخدم عندما يفتح المستخدم ملف <code>APK</code> أو ملفاً مقسّماً (<code>APKS</code> / <code>XAPK</code>) لتمريره إلى مثبّت نظام Android الذي يطلب تأكيد المستخدم دائماً.</li>
+      <li><strong>صلاحية الإنترنت</strong> (<code>INTERNET</code>):
+        تُستخدم فقط للاتصال بخوادم SMB أو FTP/FTPS التي يضيفها المستخدم، لاستعراض الملفات ونقلها بناءً على طلبه.</li>
       <li><strong>صلاحيات الإشعارات وخدمة تشغيل الصوت</strong> (<code>POST_NOTIFICATIONS</code> و<code>FOREGROUND_SERVICE</code> و<code>FOREGROUND_SERVICE_MEDIA_PLAYBACK</code>):
         تُستخدم محلياً فقط لعرض إشعار التحكم بمشغل الصوت عند تشغيل ملفات الصوت المحلية في الخلفية.</li>
     </ul>
@@ -58,19 +66,23 @@
 
   <section id="en" class="en" lang="en">
     <h1>Privacy Policy for Smart File Master Pro</h1>
-    <p class="meta">Last updated: 2026-12-04</p>
-    <p>This Privacy Policy applies to the offline Android application <strong>Smart File Master Pro</strong> (package ID: <code>com.smartfilemaster.pro</code>).</p>
+    <p class="meta">Last updated: 2026-12-05</p>
+    <p>This Privacy Policy applies to the Android application <strong>Smart File Master Pro</strong> (package ID: <code>com.smartfilemaster.pro</code>).</p>
 
-    <h2>1. Offline Operation &amp; Zero Data Collection</h2>
+    <h2>1. Local Operation &amp; Zero Data Collection</h2>
     <ul>
-      <li><strong>Smart File Master Pro</strong> operates completely locally on the user's device (offline), does not require an internet connection, and does not declare the <code>INTERNET</code> permission in <code>AndroidManifest.xml</code>.</li>
+      <li><strong>Smart File Master Pro</strong> works locally on the user's device and needs no internet connection for its core features. The <code>INTERNET</code> permission is used only by the optional Network feature, to connect to SMB or FTP/FTPS servers that the user adds (for example a home PC or NAS). The app never connects to servers run by the developer or any third party.</li>
       <li><strong>No personal data collection:</strong> The app does not collect personal information, account data, location data, contacts, device identifiers, or usage telemetry.</li>
       <li><strong>No data sharing:</strong> No user data is transmitted to or shared with the developer, remote servers, or third parties.</li>
       <li><strong>No ads or analytics:</strong> The app contains no advertisements, ad SDKs, analytics libraries, or tracking tools.</li>
     </ul>
 
     <h2>2. User Files Stay on Your Device</h2>
-    <p>All browsing, copying, moving, renaming, deleting, archive extraction/creation, storage analysis, duplicate detection, and viewing or editing of documents and media happen strictly locally on your device. Your files never leave your device.</p>
+    <p>All browsing, copying, moving, renaming, deleting, archive extraction/creation, storage analysis, duplicate detection, and viewing or editing of documents and media happen locally on your device. Files leave the device only when you explicitly choose to: copying to or from a network server you added, saving to or opening from a cloud location through the Android system file picker (for example Google Drive or OneDrive if installed), or sharing a file with another app. The app uses no cloud accounts or sign-in tokens of its own.</p>
+    <ul>
+      <li><strong>Network connection details:</strong> server addresses and user names are stored only on the device; passwords are stored encrypted with an Android Keystore key, are excluded from cloud backup, and are sent only to that server when connecting.</li>
+      <li><strong>Crash log:</strong> if the app stops unexpectedly, a technical log (device model, Android version, app version, and error details) is saved in the app's private storage on the device only. On the next launch you may choose to send it with your own email app; nothing is sent automatically, and you see the full message before sending.</li>
+    </ul>
 
     <h2>3. Permissions Used Locally</h2>
     <p>Permissions declared by the app are used exclusively on-device for its core functionality:</p>
@@ -80,6 +92,10 @@
         Before opening system settings for All Files Access, the app displays an explicit prominent disclosure explaining why the permission is needed and confirming that files stay on the device.</li>
       <li><strong>Installed App Visibility &amp; Uninstall Request Permissions</strong> (<code>QUERY_ALL_PACKAGES</code>, <code>REQUEST_DELETE_PACKAGES</code>):
         Used locally only by the built-in App Manager feature to list installed apps and their details, export local <code>APK</code> / <code>APKS</code> backups on-device, launch apps, or invoke the official Android system confirmation dialog when the user chooses to uninstall an app.</li>
+      <li><strong>Install Request Permission</strong> (<code>REQUEST_INSTALL_PACKAGES</code>):
+        Used when you open an <code>APK</code> or split APK file (<code>APKS</code> / <code>XAPK</code>) to hand it to the Android system installer, which always asks you to confirm.</li>
+      <li><strong>Internet Permission</strong> (<code>INTERNET</code>):
+        Used only to connect to SMB or FTP/FTPS servers that you add, to browse and transfer files at your request.</li>
       <li><strong>Notification &amp; Media Playback Foreground Service Permissions</strong> (<code>POST_NOTIFICATIONS</code>, <code>FOREGROUND_SERVICE</code>, <code>FOREGROUND_SERVICE_MEDIA_PLAYBACK</code>):
         Used locally only to show media playback controls in a system notification while playing local audio files in the background.</li>
     </ul>
