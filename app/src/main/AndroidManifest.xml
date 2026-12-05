@@ -55,7 +55,7 @@
         </activity>
 
         <service
-            android:name="com.example.media.AudioPlaybackService"
+            android:name="com.smartfilemaster.pro.media.AudioPlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
