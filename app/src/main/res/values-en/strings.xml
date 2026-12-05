@@ -404,6 +404,9 @@
     <string name="ui_selection_size">Selected: %1$d · %2$s</string>
     <string name="ui_share_missing">Could not find the file to share</string>
     <string name="ui_no_installer">No installer can open this package</string>
+    <string name="apk_install_permission_title">Allow app installs</string>
+    <string name="apk_install_permission_message">To install this APK, allow Smart File Master Pro to install unknown apps in Settings, then come back and the installation will start.</string>
+    <string name="apk_install_permission_open_settings">Open Settings</string>
     <string name="ui_share_app_details">Share app details</string>
     <string name="ui_storage_available">%1$s available of %2$s</string>
     <string name="ui_favorites_count">Favorites (%1$d)</string>

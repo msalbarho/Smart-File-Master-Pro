@@ -416,7 +416,57 @@ fun FileManagerApp(
                 archiveBrowserLoading = false
             }
 
+            var apkInstallPermissionPrompt by remember { mutableStateOf<File?>(null) }
+            var apkAwaitingInstallPermission by remember { mutableStateOf<File?>(null) }
+            val unknownSourcesLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartActivityForResult(),
+            ) {
+                val apk = apkAwaitingInstallPermission
+                apkAwaitingInstallPermission = null
+                if (apk != null && FileFormatters.canInstallPackages(context)) {
+                    if (!FileFormatters.installApk(context, apk)) {
+                        scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.ui_no_installer)) }
+                    }
+                }
+            }
+
+            apkInstallPermissionPrompt?.let { apk ->
+                AlertDialog(
+                    onDismissRequest = { apkInstallPermissionPrompt = null },
+                    title = { Text(stringResource(R.string.apk_install_permission_title), fontFamily = NotoSansArabicFontFamily) },
+                    text = { Text(stringResource(R.string.apk_install_permission_message), fontFamily = NotoSansArabicFontFamily) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            apkInstallPermissionPrompt = null
+                            apkAwaitingInstallPermission = apk
+                            val launched = runCatching {
+                                unknownSourcesLauncher.launch(FileFormatters.unknownSourcesSettingsIntent(context))
+                            }.isSuccess
+                            if (!launched) {
+                                apkAwaitingInstallPermission = null
+                                scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.ui_no_installer)) }
+                            }
+                        }) {
+                            Text(stringResource(R.string.apk_install_permission_open_settings), fontFamily = NotoSansArabicFontFamily)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { apkInstallPermissionPrompt = null }) {
+                            Text(stringResource(R.string.action_not_now), fontFamily = NotoSansArabicFontFamily)
+                        }
+                    },
+                )
+            }
+
             fun openExternalChooser(file: File) {
+                if (FileFormatters.isInstallableApk(file)) {
+                    if (!FileFormatters.canInstallPackages(context)) {
+                        apkInstallPermissionPrompt = file
+                    } else if (!FileFormatters.installApk(context, file)) {
+                        scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.ui_no_installer)) }
+                    }
+                    return
+                }
                 val opened = FileFormatters.openFileExternally(context, file)
                 if (!opened) {
                     scope.launch {

@@ -410,6 +410,9 @@
     <string name="ui_selection_size">المحدد: %1$d • %2$s</string>
     <string name="ui_share_missing">تعذر العثور على الملف للمشاركة</string>
     <string name="ui_no_installer">لا يوجد مثبت متاح لفتح الحزمة</string>
+    <string name="apk_install_permission_title">السماح بتثبيت التطبيقات</string>
+    <string name="apk_install_permission_message">لتثبيت ملف APK، اسمح لـ Smart File Master Pro بتثبيت التطبيقات غير المعروفة من الإعدادات، ثم ارجع وسيبدأ التثبيت.</string>
+    <string name="apk_install_permission_open_settings">فتح الإعدادات</string>
     <string name="ui_share_app_details">مشاركة تفاصيل التطبيق</string>
     <string name="ui_storage_available">المتاح %1$s من %2$s</string>
     <string name="ui_favorites_count">العناصر المفضلة (%1$d)</string>

@@ -1,8 +1,14 @@
 package com.example.util
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.system.Os
 import android.system.OsConstants
 import android.webkit.MimeTypeMap
@@ -238,7 +244,81 @@ object FileFormatters {
         }.getOrElse { false }
     }
 
+    const val APK_MIME_TYPE = "application/vnd.android.package-archive"
+
+    private val SYSTEM_INSTALLER_PACKAGES = listOf(
+        "com.google.android.packageinstaller",
+        "com.android.packageinstaller",
+        "com.samsung.android.packageinstaller",
+    )
+
+    /** Plain .apk files are installed directly; split archives (.apks/.xapk) keep the generic open flow. */
+    fun isInstallableApk(file: File): Boolean = file.extension.equals("apk", ignoreCase = true)
+
+    fun canInstallPackages(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
+
+    fun unknownSourcesSettingsIntent(context: Context): Intent =
+        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+
+    private fun buildInstallIntent(uri: Uri): Intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, APK_MIME_TYPE)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    private fun resolveSystemInstaller(context: Context, intent: Intent): ResolveInfo? {
+        val pm = context.packageManager
+        val matches = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            }
+        }.getOrDefault(emptyList())
+        val systemMatches = matches.filter { info ->
+            val appInfo = info.activityInfo?.applicationInfo ?: return@filter false
+            info.activityInfo.packageName != context.packageName &&
+                (appInfo.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
+        }
+        return SYSTEM_INSTALLER_PACKAGES.firstNotNullOfOrNull { pkg ->
+            systemMatches.firstOrNull { it.activityInfo.packageName == pkg }
+        } ?: systemMatches.firstOrNull { it.activityInfo.packageName.contains("packageinstaller", ignoreCase = true) }
+            ?: systemMatches.singleOrNull()
+    }
+
+    /**
+     * Opens the Android system package installer for a plain .apk file, without a chooser.
+     * Callers should check [canInstallPackages] first and send the user to
+     * [unknownSourcesSettingsIntent] when installs from this app are not allowed yet.
+     */
+    fun installApk(context: Context, file: File): Boolean {
+        if (!file.isFile) return false
+        val uri = getShareUri(context, file) ?: return false
+        val intent = buildInstallIntent(uri)
+        resolveSystemInstaller(context, intent)?.activityInfo?.let { info ->
+            intent.setClassName(info.packageName, info.name)
+        }
+        return try {
+            context.startActivity(intent)
+            true
+        } catch (_: ActivityNotFoundException) {
+            runCatching { context.startActivity(buildInstallIntent(uri)); true }.getOrDefault(false)
+        } catch (_: SecurityException) {
+            runCatching { context.startActivity(buildInstallIntent(uri)); true }.getOrDefault(false)
+        }
+    }
+
     fun openFileExternally(context: Context, file: File): Boolean {
+        if (isInstallableApk(file)) {
+            if (!canInstallPackages(context)) {
+                return runCatching {
+                    context.startActivity(unknownSourcesSettingsIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    true
+                }.getOrDefault(false)
+            }
+            return installApk(context, file)
+        }
         return try {
             val uri = getShareUri(context, file) ?: return false
             val intent = Intent(Intent.ACTION_VIEW).apply {
